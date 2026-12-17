@@ -4,10 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "react-scripts start",
-    "build": "react-scripts build",
+    "dev": "vite",
+    "start": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
     "test": "vitest",
-    "eject": "react-scripts eject",
     "safe": "yarn-audit-fix",
     "format": "prettier --write 'src/**/*.{ts,tsx}'"
   },
