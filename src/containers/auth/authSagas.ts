@@ -11,7 +11,7 @@ import {
   ForkEffect,
   ActionPattern,
   delay
-} from "@redux-saga/core/effects";
+} from "redux-saga/effects";
 
 import { selectAccessToken } from "./selectors";
 import {
