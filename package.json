@@ -2,18 +2,18 @@
   "name": "apptweak-spotify",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "start": "react-scripts start",
     "build": "react-scripts build",
-    "test": "react-scripts test",
+    "test": "vitest",
     "eject": "react-scripts eject",
     "safe": "yarn-audit-fix",
     "format": "prettier --write 'src/**/*.{ts,tsx}'"
   },
   "eslintConfig": {
     "extends": [
-      "react-app",
-      "react-app/jest"
+      "react-app"
     ]
   },
   "browserslist": {
@@ -41,13 +41,16 @@
     "@testing-library/jest-dom": "^6.1.4",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.5.1",
-    "@types/jest": "^30.0.0",
     "@types/node": "^22.19.13",
     "@types/react": "^18.3.28",
     "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.3.0",
     "prettier": "^3.1.0",
     "react-scripts": "5.0.1",
     "typescript": "<5.4.0",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2",
     "yarn-audit-fix": "^11.1.0"
   },
   "resolutions": {
