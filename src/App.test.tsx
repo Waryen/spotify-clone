@@ -10,6 +10,8 @@ function StoreProvider({ children }: React.PropsWithChildren) {
   const [store, setStore] = React.useState<AppStore | undefined>();
   React.useEffect(() => {
     const store = setupStore();
+    // the store must be created in the effect so that its cleanup can end the sagas
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setStore(store);
     // shuts down sagas on dismount
     return () => {
