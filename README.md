@@ -57,8 +57,8 @@ You will need a Spotify API key for this project. If you already have a personal
 To get started, here are the instructions you need to follow:
 
 1. In the Spotify developer dashboard, create a new Application: https://developer.spotify.com/dashboard
-2. Copy your Client ID into the environment variable (`REACT_APP_SPOTIFY_CLIENT_ID`) to a file named `.env.local` in the project’s root. We created the boilerplate with [Create React App](https://github.com/facebook/create-react-app) which uses [dotenv](https://www.npmjs.com/package/dotenv) to load these additional environment variables into your app.
-3. Don’t forget to set up the redirect URI in your app settings on the Spotify developer dashboard.
+2. Copy your Client ID into the environment variable (`VITE_SPOTIFY_CLIENT_ID`) to a file named `.env.local` in the project’s root. The project is built with [Vite](https://vite.dev), which [loads these environment variables](https://vite.dev/guide/env-and-mode) into your app.
+3. Don’t forget to add `http://127.0.0.1:3000` as a redirect URI in your app settings on the Spotify developer dashboard.
 
 This boilerplate is already set up to authenticate to the Spotify API using the "Authorization Code with PKCE" flow. You are welcome to make changes to the auth code (nothing is off-bounds!), but it should in principle work fine without your intervention.
 
@@ -80,16 +80,24 @@ The wireframes will be sent separately.
 
 ## How to run this project?
 
-The project uses Yarn Classic as its package manager. We recommend setting it up through corepack. In recent Node.js releases, corepack itself must be installed first with `npm install -g corepack`. Then, run `corepack enable` to make Yarn available, and run `yarn` to install dependencies.
+The project uses Node.js 24 (24.15 or later) and npm, which is bundled with Node.js. Run `npm ci` to install dependencies.
 
 In the project directory, you can then run
 
-### `yarn start`
+### `npm start`
 
-which runs the app in the development mode.
-Open [http://localhost:3000](http://localhost:3000) to view it in the browser.
+which runs the app in development mode (same as `npm run dev`).
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000) to view it in the browser. Use this address rather than `localhost`, as the Spotify redirect URI must match it.
 
 The page will reload if you make edits.
-You will also see any lint errors in the console.
 
-The React app is built and run using Create React App. You can learn more about it in the [Create React App documentation](https://create-react-app.dev/docs/getting-started/).
+### Other commands
+
+| Command             | Description                                    |
+| ------------------- | ---------------------------------------------- |
+| `npm test`          | Run the tests with Vitest, in watch mode       |
+| `npm run lint`      | Lint the code with ESLint                      |
+| `npm run typecheck` | Check the types with TypeScript                |
+| `npm run build`     | Type-check, then build for production in `dist` |
+| `npm run preview`   | Serve the production build                     |
+| `npm run format`    | Format the sources with Prettier               |
