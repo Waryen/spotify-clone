@@ -1,0 +1,89 @@
+name: Bug
+description: Report something that does not work as expected.
+title: "fix(<scope>): <summary>"
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Write the title like a commit, e.g. `fix(search): stop duplicating results on scroll`.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What is wrong, in one or two sentences.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      value: |
+        1. Go to `<URL / route>`
+        2. …
+        3. See error
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+      description: What should happen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: What happens instead. Attach screenshots, a recording, console errors or failing network requests.
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      value: |
+        - Commit / version: <sha>
+        - Browser and version: <e.g. Chrome 131>
+        - OS: <e.g. macOS 15>
+        - Theme: <light / dark>
+        - Spotify account type: <free / premium>
+    validations:
+      required: true
+
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options:
+        - "Critical: app unusable, data loss, or login / token refresh broken"
+        - "Major: a feature does not work, no workaround"
+        - "Minor: a feature misbehaves, a workaround exists"
+        - "Trivial: cosmetic"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: suspected-area
+    attributes:
+      label: Suspected area
+      description: The layer you suspect, if any (see `docs/ARCHITECTURE.md`).
+      options:
+        - label: Pages (`src/routes`)
+        - label: Features (`src/containers`)
+        - label: Services (`src/services`)
+        - label: Design system (`src/ui`)
+
+  - type: checkboxes
+    id: definition-of-done
+    attributes:
+      label: Definition of done
+      options:
+        - label: Root cause identified and described in the issue
+        - label: Regression test added (unit or end-to-end) that fails before the fix
+        - label: Lint, type check and tests pass; CI is green on `main`
