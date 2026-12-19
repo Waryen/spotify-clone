@@ -1,7 +1,7 @@
 ---
 name: deliver
 description: Delivers one GitHub issue end to end on main. Checks the issue against its template, implements it with TDD, reviews the change from several angles, pushes to main, waits for CI and closes the issue. Use only when the user invokes /deliver with an issue.
-argument-hint: <issue number, #number or URL>
+argument-hint: "<issue number, #number or URL>"
 disable-model-invocation: true
 ---
 
