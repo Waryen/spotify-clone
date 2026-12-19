@@ -14,6 +14,8 @@
 - Allowed types: `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style`, `test`.
 - The subject is lowercase, written in the imperative mood, without a trailing period, and at most 100 characters long.
 - The commit message contains the subject line only: no body, no footer.
+- Git hooks, installed by `npm ci`, check the message with commitlint, and lint and format the staged
+  files.
 
 ## Issues
 
