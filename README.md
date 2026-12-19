@@ -95,9 +95,21 @@ The page will reload if you make edits.
 
 | Command             | Description                                    |
 | ------------------- | ---------------------------------------------- |
-| `npm test`          | Run the tests with Vitest, in watch mode       |
+| `npm test`          | Run the unit tests with Vitest, in watch mode  |
+| `npm run e2e`       | Run the end-to-end tests with Playwright       |
 | `npm run lint`      | Lint the code with ESLint                      |
 | `npm run typecheck` | Check the types with TypeScript                |
 | `npm run build`     | Type-check, then build for production in `dist` |
 | `npm run preview`   | Serve the production build                     |
 | `npm run format`    | Format the sources with Prettier               |
+
+### End-to-end tests
+
+The end-to-end tests in `e2e/` run with Playwright against the dev server, which Playwright starts
+itself (or reuses if it is already running on port 3000). Before the first run, download the browser
+with `npx playwright install chromium`. To use a Chromium that is already installed instead, set
+`E2E_CHROMIUM_PATH` to its executable.
+
+They need no Spotify account: the fixtures in `e2e/fixtures.ts` start each page with a stored token
+and mock the Spotify API, so a test adds the API routes it needs with `page.route`, and any request
+left unmocked fails.
