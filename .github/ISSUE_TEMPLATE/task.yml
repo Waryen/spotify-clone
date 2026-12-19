@@ -1,0 +1,41 @@
+name: Task
+description: Work with no new user-facing behaviour, e.g. refactor, chore, tooling, tests, docs.
+title: "<type>(<scope>): <summary>"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        `<type>` is a commit type from `docs/CONTRIBUTING.md` other than `feat` and `fix`, e.g. `refactor(api): extract the spotify client`.
+        The scope is optional.
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: What needs to change, and why now.
+    validations:
+      required: true
+
+  - type: textarea
+    id: to-do
+    attributes:
+      label: To do
+      description: Concrete steps or outcomes that can be checked off.
+      value: |
+        - [ ] <step or outcome>
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything else that helps, e.g. technical hints, links, what is out of scope.
+
+  - type: checkboxes
+    id: definition-of-done
+    attributes:
+      label: Definition of done
+      options:
+        - label: Every to-do item is complete
+        - label: Lint, type check and tests pass; CI is green on `main`

@@ -33,17 +33,19 @@ decide; leave unpushed work uncommitted in the working tree; and report to the u
 
 ## 1. Check the issue
 
-Read the issue and the form it was created from in `.github/ISSUE_TEMPLATE/` (by label or by the
-title's type). Stop without commenting if it is closed or is a pull request.
+Read the issue and the form it matches in `.github/ISSUE_TEMPLATE/`, by the title's type: `feat` is
+a story, `fix` is a bug, any other type is a task. Stop without commenting if it is closed or is a
+pull request.
 
 It conforms when:
 
-- the title follows the form's pattern (`feat(<scope>): <summary>` or `fix(<scope>): <summary>`),
-  lowercase subject, no trailing period, at most 100 characters;
+- the title follows the commit convention in `docs/CONTRIBUTING.md` (`type(scope): subject`; the
+  scope is optional for a task);
 - every required section is present and filled, with no template placeholder or example text left
-  (`<…>`, `_No response_`), and the bug severity is one of the form's options;
-- each acceptance criterion (feature) is observable and testable, or the bug's expected and actual
-  behaviour and steps are concrete enough to write a regression test;
+  (`<…>`; `_No response_` is fine in an optional section);
+- each acceptance criterion (story) is observable and testable, each to-do item (task) is concrete
+  enough to verify, or the bug's steps, expected and actual behaviour are concrete enough to write
+  a regression test;
 - sections do not contradict each other, no decision only the author can make is missing, and the
   issue is small enough to land as a few small commits;
 - the issue does not require breaking `docs/ARCHITECTURE.md`.
@@ -59,7 +61,9 @@ concrete fix, ending with *Update the issue, then run /deliver again.* Then **st
    API call it makes with `page.route`). Test behaviour through public APIs. Run them and **show
    the failing output before writing any production code**; each must fail for the right reason
    (missing behaviour, not a typo). If they already pass, stop and hand over: the bug does not
-   reproduce or the feature exists.
+   reproduce or the feature exists. For a task, write failing tests first only for the behaviour it
+   adds or changes. If it changes none (refactor, tooling, docs), skip the red step: make sure tests
+   cover the code you are about to touch, adding any that are missing, and keep them green.
 2. **Green.** Write the simplest code that makes them pass and respects the architecture.
 3. **Refactor** while the tests stay green, then run the gates.
 
@@ -74,9 +78,10 @@ Review the uncommitted change from independent contexts, not from your own memor
 3. Start one fresh sub-agent (general-purpose, read only) with this brief: *"Review the uncommitted
    change (`git diff` plus untracked files) of this repository against `docs/ARCHITECTURE.md` and
    `docs/CONTRIBUTING.md`, and against current best practices of the libraries it uses (versions in
-   `package.json`). Also check that the tests prove each acceptance criterion of issue <n>, and, if
-   UI changed, keyboard and screen reader access, light and dark themes, and loading, empty and
-   error states. Do not edit files. List findings as blocking or advisory, with file, line and fix."*
+   `package.json`). Also check that the change meets each acceptance criterion or to-do item of
+   issue <n>, with tests for any behaviour it adds or changes, and, if UI changed, keyboard and
+   screen reader access, light and dark themes, and loading, empty and error states. Do not edit
+   files. List findings as blocking or advisory, with file, line and fix."*
 
 If a review skill is unavailable, give its angle to a fresh sub-agent instead.
 
@@ -110,11 +115,12 @@ rounds**: if blocking findings remain after the third, stop and hand over with t
    with what failed.
 3. **Green:**
    - Comment `### ✅ Delivered` with the commits (links), the green CI run, the root cause for a
-     bug, which tests cover which acceptance criteria, advisory review findings, and any gap.
-   - Tick, in the issue body, only the acceptance criteria and definition of done items you verified
-     (edit the body with `gh api -X PATCH repos/{owner}/{repo}/issues/<n> -f body=…`). An end-to-end
-     item is ticked only if a Playwright test for the flow was added and passed in CI; an item that
-     does not apply (no UI) is ticked and marked "not applicable" in the comment.
+     bug, which tests cover which acceptance criteria (or how each to-do item was
+     verified), advisory review findings, and any gap.
+   - Tick, in the issue body, only the acceptance criteria, to-do and definition of done items you
+     verified (edit the body with `gh api -X PATCH repos/{owner}/{repo}/issues/<n> -f body=…`). An
+     end-to-end item is ticked only if a Playwright test for the flow was added and passed in CI; an
+     item that does not apply (no UI) is ticked and marked "not applicable" in the comment.
    - Close the issue as completed if every box is ticked. Otherwise leave it open and comment which
      boxes remain and why.
 4. Report to the user: outcome, commits, CI run and issue URL.
