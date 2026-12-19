@@ -78,6 +78,8 @@ export default defineConfig(
               from: { element: { type: "containers" } },
               allow: [
                 to("services", "types"),
+                // The helpers features build their slices, sagas and hooks with.
+                { to: { element: { type: "store", fileInternalPath: "toolkit/index.ts" } } },
                 // The store is built from the features, which only need its types.
                 { ...to("store"), dependency: { kind: "type" } }
               ]
