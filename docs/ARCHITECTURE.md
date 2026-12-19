@@ -52,7 +52,8 @@ expose a public API that other layers must go through.
 - Critical paths and user flows are covered by end-to-end tests with Playwright: every required
   feature, plus optimistic rollback, token refresh and URL-driven navigation.
 - End-to-end tests run against a mocked Spotify API with a pre-authenticated session, so they are
-  deterministic and independent of a real account.
+  deterministic and independent of a real account. They live in `e2e/` and import `test` and
+  `expect` from `e2e/fixtures.ts`, which provides that session and refuses unmocked API calls.
 - Everything else is covered by unit tests with Vitest, focused on logic: state, side effects,
   API mapping and interactive design system components. Purely presentational code needs no tests.
 - CI runs lint, type check, unit and end-to-end tests in parallel on every push to `main`.
