@@ -1,0 +1,244 @@
+import {
+  addTracks,
+  connectSession,
+  createPlaylist,
+  getCurrentUser,
+  getPlaylists,
+  getPlaylistTracks,
+  removeTracks,
+  searchTracks
+} from ".";
+import { mockSpotify } from "./testUtils";
+
+const API = "https://api.spotify.com/v1";
+
+const playlistResponse = {
+  id: "p1",
+  name: "Mix",
+  description: "My mix",
+  collaborative: false,
+  external_urls: { spotify: "https://open.spotify.com/playlist/p1" },
+  images: [
+    { url: "large.jpg", height: 640, width: 640 },
+    { url: "small.jpg", height: 60, width: 60 }
+  ],
+  owner: { id: "user-1", display_name: "Ada" },
+  items: { href: "", total: 12 },
+  snapshot_id: "s1"
+};
+const playlist = {
+  id: "p1",
+  name: "Mix",
+  description: "My mix",
+  imageUrl: "large.jpg",
+  url: "https://open.spotify.com/playlist/p1",
+  ownerId: "user-1",
+  isCollaborative: false,
+  trackCount: 12
+};
+
+const trackResponse = (id: string) => ({
+  type: "track",
+  id,
+  uri: `spotify:track:${id}`,
+  name: `Track ${id}`,
+  duration_ms: 1000,
+  external_urls: { spotify: `https://open.spotify.com/track/${id}` },
+  artists: [{ name: "Ada" }, { name: "Grace" }],
+  album: { name: "Album", images: [{ url: "cover.jpg", height: 640, width: 640 }] }
+});
+const track = (id: string) => ({
+  id,
+  uri: `spotify:track:${id}`,
+  name: `Track ${id}`,
+  artists: ["Ada", "Grace"],
+  album: "Album",
+  imageUrl: "cover.jpg",
+  url: `https://open.spotify.com/track/${id}`,
+  durationMs: 1000
+});
+
+const query = (url: string) => Object.fromEntries(new URL(url).searchParams);
+
+beforeEach(() => {
+  connectSession({
+    getAccessToken: () => "token",
+    renewAccessToken: async () => undefined,
+    end: () => {}
+  });
+});
+
+describe("getCurrentUser", () => {
+  it("maps the user", async () => {
+    const requests = mockSpotify(() => ({ data: { id: "user-1", display_name: "Ada" } }));
+
+    await expect(getCurrentUser()).resolves.toEqual({ id: "user-1", name: "Ada" });
+    expect(requests[0]).toMatchObject({ method: "GET", url: `${API}/me` });
+  });
+
+  it("falls back to the id when the user has no display name", async () => {
+    mockSpotify(() => ({ data: { id: "user-1", display_name: null } }));
+
+    await expect(getCurrentUser()).resolves.toEqual({ id: "user-1", name: "user-1" });
+  });
+});
+
+describe("getPlaylists", () => {
+  it("fetches and maps every page", async () => {
+    const requests = mockSpotify(({ url }) => ({
+      data:
+        query(url).offset === "0"
+          ? { items: [playlistResponse], next: `${API}/me/playlists?offset=50` }
+          : { items: [{ ...playlistResponse, id: "p2" }], next: null }
+    }));
+
+    await expect(getPlaylists()).resolves.toEqual([playlist, { ...playlist, id: "p2" }]);
+    expect(requests.map(({ url }) => url)).toEqual([
+      `${API}/me/playlists?limit=50&offset=0`,
+      `${API}/me/playlists?limit=50&offset=50`
+    ]);
+  });
+
+  it("maps a playlist without description, images or items", async () => {
+    const { items, ...rest } = playlistResponse;
+    mockSpotify(() => ({
+      data: { items: [{ ...rest, description: null, images: null }], next: null }
+    }));
+
+    await expect(getPlaylists()).resolves.toEqual([
+      { ...playlist, description: "", imageUrl: undefined, trackCount: 0 }
+    ]);
+  });
+});
+
+describe("createPlaylist", () => {
+  it("creates a playlist for the current user", async () => {
+    const requests = mockSpotify(() => ({ status: 201, data: playlistResponse }));
+
+    await expect(createPlaylist({ name: "Mix", description: "My mix" })).resolves.toEqual(playlist);
+    expect(requests[0]).toMatchObject({ method: "POST", url: `${API}/me/playlists` });
+    expect(JSON.parse(requests[0].body!)).toEqual({ name: "Mix", description: "My mix" });
+  });
+
+  it("leaves out an empty description", async () => {
+    const requests = mockSpotify(() => ({ status: 201, data: playlistResponse }));
+
+    await createPlaylist({ name: "Mix", description: "" });
+
+    expect(JSON.parse(requests[0].body!)).toEqual({ name: "Mix" });
+  });
+});
+
+describe("getPlaylistTracks", () => {
+  it("fetches and maps every page", async () => {
+    const requests = mockSpotify(({ url }) => ({
+      data:
+        query(url).offset === "0"
+          ? { items: [{ item: trackResponse("1") }], next: "next" }
+          : { items: [{ item: trackResponse("2") }], next: null }
+    }));
+
+    await expect(getPlaylistTracks("p1")).resolves.toEqual([track("1"), track("2")]);
+    expect(requests.map(({ url }) => url)).toEqual([
+      `${API}/playlists/p1/items?limit=100&offset=0`,
+      `${API}/playlists/p1/items?limit=100&offset=100`
+    ]);
+  });
+
+  it("skips unavailable tracks and podcast episodes", async () => {
+    mockSpotify(() => ({
+      data: {
+        items: [
+          { item: null },
+          { item: { ...trackResponse("e"), type: "episode" } },
+          { item: trackResponse("1") }
+        ],
+        next: null
+      }
+    }));
+
+    await expect(getPlaylistTracks("p1")).resolves.toEqual([track("1")]);
+  });
+
+  it("identifies a local file, which has no Spotify id or link, by its URI", async () => {
+    const uri = "spotify:local:Ada:Album:Song:10";
+    mockSpotify(() => ({
+      data: {
+        items: [
+          {
+            item: {
+              ...trackResponse("1"),
+              id: null,
+              uri,
+              external_urls: {},
+              album: { name: "Album", images: [] }
+            }
+          }
+        ],
+        next: null
+      }
+    }));
+
+    await expect(getPlaylistTracks("p1")).resolves.toEqual([
+      { ...track("1"), id: uri, uri, url: undefined, imageUrl: undefined }
+    ]);
+  });
+
+  it("escapes the playlist id, which can come from the URL", async () => {
+    const requests = mockSpotify(() => ({ data: { items: [], next: null } }));
+
+    await getPlaylistTracks("../me?x");
+
+    expect(requests[0].url).toContain(`${API}/playlists/..%2Fme%3Fx/items`);
+  });
+});
+
+describe("changing the tracks of a playlist", () => {
+  it("adds tracks", async () => {
+    const requests = mockSpotify(() => ({ status: 201, data: { snapshot_id: "s2" } }));
+
+    await expect(addTracks("p1", ["spotify:track:1"])).resolves.toBeUndefined();
+    expect(requests[0]).toMatchObject({ method: "POST", url: `${API}/playlists/p1/items` });
+    expect(JSON.parse(requests[0].body!)).toEqual({ uris: ["spotify:track:1"] });
+  });
+
+  it("removes tracks", async () => {
+    const requests = mockSpotify(() => ({ data: { snapshot_id: "s2" } }));
+
+    await expect(removeTracks("p1", ["spotify:track:1"])).resolves.toBeUndefined();
+    expect(requests[0]).toMatchObject({ method: "DELETE", url: `${API}/playlists/p1/items` });
+    expect(JSON.parse(requests[0].body!)).toEqual({ items: [{ uri: "spotify:track:1" }] });
+  });
+});
+
+describe("searchTracks", () => {
+  it("returns a page of tracks and the cursor of the next one", async () => {
+    const requests = mockSpotify(({ url }) => ({
+      data: {
+        tracks:
+          query(url).offset === "0"
+            ? { items: [trackResponse("1")], next: "next" }
+            : { items: [trackResponse("2")], next: null }
+      }
+    }));
+
+    const first = await searchTracks("daft punk");
+    expect(first).toEqual({ tracks: [track("1")], nextCursor: 10 });
+    await expect(searchTracks("daft punk", first.nextCursor)).resolves.toEqual({
+      tracks: [track("2")],
+      nextCursor: undefined
+    });
+
+    expect(requests.map(({ url }) => query(url))).toEqual([
+      { q: "daft punk", type: "track", limit: "10", offset: "0" },
+      { q: "daft punk", type: "track", limit: "10", offset: "10" }
+    ]);
+  });
+
+  it("stops at the last result Spotify can return", async () => {
+    mockSpotify(() => ({ data: { tracks: { items: [], next: "next" } } }));
+
+    await expect(searchTracks("a", 980)).resolves.toMatchObject({ nextCursor: 990 });
+    await expect(searchTracks("a", 990)).resolves.toMatchObject({ nextCursor: undefined });
+  });
+});
