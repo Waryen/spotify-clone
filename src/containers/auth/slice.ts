@@ -1,6 +1,6 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 
-import { ErrorPayload, RequestStatus } from "../../types/requests";
+import { ErrorPayload, RequestStatus } from "@/types/requests";
 
 export interface User {
   userId?: string;
@@ -43,7 +43,7 @@ const authSlice = createSlice({
       state.status = RequestStatus.SUCCESS;
       state.accessToken = action.payload;
     },
-    getTokenFailed: (state, action: PayloadAction<string>) => {
+    getTokenFailed: (state, action: PayloadAction<string | undefined>) => {
       state.status = RequestStatus.ERROR;
       state.error = action.payload;
     },

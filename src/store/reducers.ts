@@ -1,9 +1,9 @@
 import { combineReducers } from "@reduxjs/toolkit";
 
-import authentication from "../containers/auth/slice";
+import { authReducer } from "@/containers/auth";
 
 const rootReducer = combineReducers({
-  authentication
+  authentication: authReducer
 });
 
 export default rootReducer;

@@ -1,16 +1,16 @@
 import axios, { AxiosResponse } from "axios";
-
+import { SagaIterator } from "redux-saga";
 import {
+  ActionPattern,
   call,
-  put,
-  select,
-  takeEvery,
-  takeLatest,
-  take,
+  delay,
   fork,
   ForkEffect,
-  ActionPattern,
-  delay
+  put,
+  select,
+  take,
+  takeEvery,
+  takeLatest
 } from "redux-saga/effects";
 
 import { selectAccessToken } from "./selectors";
@@ -35,12 +35,13 @@ import {
   storeToken,
   TokenResponse
 } from "./utils";
-import { SagaIterator } from "redux-saga";
 
-export function takeOne<A extends { type: string }>(
+type SpotifyUser = { id: string; display_name: string | null };
+
+export function takeOne<A extends { type: string }, Args extends unknown[]>(
   pattern: ActionPattern<A>,
-  saga: (action: A, ...args: any[]) => Generator | SagaIterator,
-  ...args: any[]
+  saga: (action: A, ...args: Args) => Generator | SagaIterator,
+  ...args: Args
 ): ForkEffect {
   return fork(function* () {
     const action: A = yield take(pattern);
@@ -56,14 +57,14 @@ function* getUserIdSaga() {
   }
   try {
     const request = () =>
-      axios.get<any>("https://api.spotify.com/v1/me", {
+      axios.get<SpotifyUser>("https://api.spotify.com/v1/me", {
         headers: { Authorization: `Bearer ${accessToken}` }
       });
-    const { data } = yield call(request);
+    const { data }: AxiosResponse<SpotifyUser> = yield call(request);
 
-    yield put(getUserSuccess({ userId: data.id, userName: data.display_name }));
-  } catch (error: any) {
-    yield put(getUserFailed({ message: error.message }));
+    yield put(getUserSuccess({ userId: data.id, userName: data.display_name ?? undefined }));
+  } catch (error) {
+    yield put(getUserFailed({ message: error instanceof Error ? error.message : String(error) }));
   }
 }
 
@@ -147,9 +148,12 @@ function* getTokenSaga(action: ReturnType<typeof getToken>): SagaIterator {
 
     // Store the access token in the Redux store to be used by any request
     yield put(getTokenSuccess(data.access_token));
-  } catch (e: string | { response: { data: { error: string } } } | any) {
-    yield put(getTokenFailed(typeof e === "string" ? e : e?.response?.data?.error));
-    console.error("Error getting token", e.toString());
+  } catch (e) {
+    const spotifyError = axios.isAxiosError<{ error: string }>(e)
+      ? e.response?.data?.error
+      : undefined;
+    yield put(getTokenFailed(spotifyError));
+    console.error("Error getting token", String(e));
   }
 }
 
