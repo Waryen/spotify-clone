@@ -57,7 +57,7 @@ You will need a Spotify API key for this project. If you already have a personal
 To get started, here are the instructions you need to follow:
 
 1. In the Spotify developer dashboard, create a new Application: https://developer.spotify.com/dashboard
-2. Copy your Client ID into the environment variable (`VITE_SPOTIFY_CLIENT_ID`) to a file named `.env.local` in the project’s root. The project is built with [Vite](https://vite.dev), which [loads these environment variables](https://vite.dev/guide/env-and-mode) into your app.
+2. Copy `.env.example` to a file named `.env.local` in the project’s root, and set the environment variable `VITE_SPOTIFY_CLIENT_ID` to your Client ID. The project is built with [Vite](https://vite.dev), which [loads these environment variables](https://vite.dev/guide/env-and-mode) into your app.
 3. Don’t forget to add `http://127.0.0.1:3000` as a redirect URI in your app settings on the Spotify developer dashboard.
 
 This boilerplate is already set up to authenticate to the Spotify API using the "Authorization Code with PKCE" flow. You are welcome to make changes to the auth code (nothing is off-bounds!), but it should in principle work fine without your intervention.
@@ -93,15 +93,17 @@ The page will reload if you make edits.
 
 ### Other commands
 
-| Command             | Description                                    |
-| ------------------- | ---------------------------------------------- |
-| `npm test`          | Run the unit tests with Vitest, in watch mode  |
-| `npm run e2e`       | Run the end-to-end tests with Playwright       |
-| `npm run lint`      | Lint the code with ESLint                      |
-| `npm run typecheck` | Check the types with TypeScript                |
-| `npm run build`     | Type-check, then build for production in `dist` |
-| `npm run preview`   | Serve the production build                     |
-| `npm run format`    | Format the sources with Prettier               |
+| Command                | Description                                     |
+| ---------------------- | ----------------------------------------------- |
+| `npm test`             | Run the unit tests with Vitest, in watch mode   |
+| `npm run test:run`     | Run the unit tests once                         |
+| `npm run e2e`          | Run the end-to-end tests with Playwright        |
+| `npm run lint`         | Lint the code with ESLint                       |
+| `npm run typecheck`    | Check the types with TypeScript                 |
+| `npm run build`        | Type-check, then build for production in `dist` |
+| `npm run preview`      | Serve the production build                      |
+| `npm run format`       | Format the sources with Prettier                |
+| `npm run format:check` | Check the formatting without changing files     |
 
 ### End-to-end tests
 

@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+
 import react from "@vitejs/plugin-react";
 import { configDefaults, defineConfig } from "vitest/config";
 
@@ -6,6 +8,8 @@ const server = { host: "127.0.0.1", port: 3000, strictPort: true };
 
 export default defineConfig({
   plugins: [react()],
+  // The same alias as `paths` in tsconfig.json.
+  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   server,
   preview: server,
   test: {
