@@ -19,6 +19,8 @@ export default defineConfig({
   webServer: {
     command: "npm run dev",
     url: baseURL,
+    // Refreshing a token and logging in need a client ID. Spotify is mocked, so any value works.
+    env: { VITE_SPOTIFY_CLIENT_ID: "e2e-client-id" },
     reuseExistingServer: !process.env.CI
   }
 });

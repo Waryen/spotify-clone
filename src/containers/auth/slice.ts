@@ -1,67 +1,49 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 
-import { ErrorPayload, RequestStatus } from "@/types/requests";
+import {
+  idleRequest,
+  RequestState,
+  setRequestError,
+  setRequestPending,
+  setRequestSuccess
+} from "@/store/toolkit";
+import type { User } from "@/types/models";
 
-export interface User {
-  userId?: string;
-  userName?: string;
-}
-
-export interface AuthState {
+export interface AuthState extends RequestState {
   accessToken?: string;
   user?: User;
-  status: RequestStatus;
-  error?: string;
 }
 
-const initialState: AuthState = {
-  status: RequestStatus.IDLE
-};
+const initialState: AuthState = { ...idleRequest };
 
 const authSlice = createSlice({
   name: "authentication",
   initialState,
   reducers: {
-    getUser: (state) => {
-      state.status = RequestStatus.PENDING;
+    /** Logs the user in, from a saved token if there is one. */
+    startSession: (state) => {
+      setRequestPending(state);
     },
-    getUserSuccess: (state, action: PayloadAction<User>) => {
-      state.status = RequestStatus.SUCCESS;
+    sessionStarted: (state, action: PayloadAction<User>) => {
+      setRequestSuccess(state);
       state.user = action.payload;
     },
-    getUserFailed: (state, action: PayloadAction<ErrorPayload>) => {
-      state.status = RequestStatus.ERROR;
-      state.error = action.payload.message;
+    sessionFailed: (state, action: PayloadAction<string>) => {
+      setRequestError(state, action.payload);
     },
-    setAccessToken: (state, action: PayloadAction<string>) => {
+    accessTokenChanged: (state, action: PayloadAction<string>) => {
       state.accessToken = action.payload;
     },
-    getToken: (state, action: PayloadAction<string>) => {
-      state.status = RequestStatus.PENDING;
-    },
-    getTokenSuccess: (state, action: PayloadAction<string>) => {
-      state.status = RequestStatus.SUCCESS;
-      state.accessToken = action.payload;
-    },
-    getTokenFailed: (state, action: PayloadAction<string | undefined>) => {
-      state.status = RequestStatus.ERROR;
-      state.error = action.payload;
-    },
-    login: () => {
-      // only used in sagas
+    /** Forgets the session and sends the user to the Spotify login. */
+    login: (state) => {
+      setRequestPending(state);
+      delete state.accessToken;
+      delete state.user;
     }
   }
 });
 
-export const {
-  getUser,
-  getUserSuccess,
-  getUserFailed,
-  setAccessToken,
-  getToken,
-  getTokenSuccess,
-  getTokenFailed,
-  login
-} = authSlice.actions;
+export const { startSession, sessionStarted, sessionFailed, accessTokenChanged, login } =
+  authSlice.actions;
 
 export default authSlice.reducer;
