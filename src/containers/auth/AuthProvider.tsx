@@ -1,9 +1,10 @@
 import { FC, ReactNode, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
+import { RequestStatus } from "@/types/requests";
+
 import { selectAccessToken, selectAuthStatus } from "./selectors";
 import { getToken, getUser, login, setAccessToken } from "./slice";
-import { RequestStatus } from "../../types/requests";
 
 type AuthProviderProps = {
   children: ReactNode;
@@ -33,13 +34,7 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }: AuthProviderProps) =>
 
   if (authenticationStatus === RequestStatus.SUCCESS) return <>{children}</>;
   if (authenticationStatus === RequestStatus.ERROR)
-    return (
-      <div className="App">
-        <header className="App-header">
-          <p>Authentication failed. Please check the console for more info.</p>
-        </header>
-      </div>
-    );
+    return <p>Authentication failed. Please check the console for more info.</p>;
 
   return null;
 };

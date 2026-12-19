@@ -6,5 +6,6 @@ test("a logged-in user reaches the app", async ({ page }) => {
   await page.goto("/");
 
   expect((await userRequest).headers().authorization).toBe(`Bearer ${ACCESS_TOKEN}`);
-  await expect(page.getByRole("link", { name: /learn react/i })).toBeVisible();
+  await expect(page).toHaveTitle("Spotify Clone");
+  await expect(page.getByRole("heading", { level: 1, name: "Spotify Clone" })).toBeVisible();
 });
