@@ -1,0 +1,51 @@
+import { ReactNode, useId } from "react";
+
+export type AppShellProps = {
+  brand: ReactNode;
+  home: ReactNode;
+  search: ReactNode;
+  sidebarTitle: string;
+  sidebar?: ReactNode;
+  children: ReactNode;
+};
+
+/**
+ * The frame of every page: a top bar, a sidebar and the main area, which scroll separately. On
+ * small screens they are stacked and the page scrolls.
+ */
+export const AppShell = ({
+  brand,
+  home,
+  search,
+  sidebarTitle,
+  sidebar,
+  children
+}: AppShellProps) => {
+  const sidebarTitleId = useId();
+
+  return (
+    <div className="flex min-h-dvh flex-col gap-2 p-2 md:h-dvh">
+      <header className="grid items-center gap-2 md:grid-cols-[1fr_minmax(0,--spacing(128))_1fr]">
+        <div className="px-2 font-bold">{brand}</div>
+        <div className="flex items-center gap-2">
+          {home}
+          {search}
+        </div>
+      </header>
+      <div className="flex min-h-0 flex-1 flex-col gap-2 md:flex-row">
+        <aside
+          aria-labelledby={sidebarTitleId}
+          className="shrink-0 overflow-y-auto rounded-lg border border-border bg-surface p-4 md:w-72"
+        >
+          <h2 id={sidebarTitleId} className="font-bold">
+            {sidebarTitle}
+          </h2>
+          {sidebar}
+        </aside>
+        <main className="min-w-0 flex-1 overflow-y-auto rounded-lg border border-border bg-surface p-6">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+};
