@@ -16,6 +16,7 @@ import {
   TrackTableSkeleton
 } from "@/ui";
 
+import { SearchResults } from "./-SearchResults";
 import { withTrackCount } from "./-withTrackCount";
 
 const DEFAULT_ORDER = "asc";
@@ -84,7 +85,11 @@ const PlaylistTracks = ({ playlist }: { playlist: Playlist }) => {
 
 const PlaylistPage = () => {
   const { playlistId } = Route.useParams();
+  const { q } = Route.useSearch();
+  // Also needed during a search: the library shows which playlist is selected once it has loaded it.
   const { playlist, status, retry } = usePlaylist(playlistId);
+
+  if (q) return <SearchResults query={q} />;
 
   if (playlist) {
     const { name, description, ownerName, trackCount, imageUrl } = playlist;

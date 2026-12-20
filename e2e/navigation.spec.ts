@@ -21,7 +21,7 @@ test("a playlist URL is restored by a reload", async ({ page }) => {
   await page.goto(PLAYLIST_URL);
   await page.reload();
 
-  await expect(page.getByRole("heading", { level: 1, name: "Mix" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Results for “ada”" })).toBeVisible();
   await expect(page.getByRole("searchbox")).toHaveValue("ada");
   await expect(page).toHaveURL(PLAYLIST_URL);
 });

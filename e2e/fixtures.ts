@@ -81,13 +81,14 @@ export const allowRefresh = (page: Page) =>
 /**
  * Answers with the page of a list that each request asks for. Returns the distinct offsets
  * asked for: in development, strict mode asks for the first tracks twice. `hold`
- * delays the answer to some of them.
+ * delays the answer to some of them, and `toBody` builds it when it is not the page itself.
  */
 export const servePages = async (
   page: Page,
   url: RegExp,
   all: unknown[],
-  hold: (offset: number) => Promise<void> | undefined = () => undefined
+  hold: (offset: number) => Promise<void> | undefined = () => undefined,
+  toBody: (page: object) => object = (page) => page
 ) => {
   const offsets = new Set<number>();
   await page.route(url, async (route) => {
@@ -96,8 +97,9 @@ export const servePages = async (
     const end = offset + Number(searchParams.get("limit"));
     offsets.add(offset);
     await hold(offset);
+    const body = toBody(createPage(all.slice(offset, end), end < all.length ? "next" : null));
     await route
-      .fulfill({ json: createPage(all.slice(offset, end), end < all.length ? "next" : null) })
+      .fulfill({ json: body })
       // The app may have given up on this request.
       .catch(() => {});
   });

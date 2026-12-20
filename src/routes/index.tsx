@@ -2,10 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { Message } from "@/ui";
 
+import { SearchResults } from "./-SearchResults";
+
 const HomePage = () => {
   const { q } = Route.useSearch();
 
-  if (q) return <h1>Spotify Clone</h1>;
+  if (q) return <SearchResults query={q} />;
 
   return (
     <Message
