@@ -30,6 +30,8 @@ const saveToken = (accessToken: string, secondsLeft: number) => {
   localStorage.setItem("expires_at", String(Date.now() / 1000 + secondsLeft));
 };
 
+const currentUrl = () => window.location.href.slice(window.location.origin.length);
+
 /** Redux and the storage must never hold different tokens. */
 const expectToken = (token?: string) => {
   expect(authState().accessToken).toBe(token);
@@ -41,6 +43,7 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.mocked(redirectTo).mockClear();
   localStorage.clear();
+  sessionStorage.clear();
   window.history.replaceState({}, "", "/");
   store = setupStore();
 });
@@ -108,6 +111,47 @@ describe("coming back from the Spotify login", () => {
 
     expect(authState().error).toBe("Revoked");
     expect(window.location.search).toBe("?q=ada");
+  });
+
+  it("returns to the page the user wanted, once", async () => {
+    window.history.replaceState({}, "", "/playlists/p1?sort=title#top");
+    store.dispatch(startSession());
+    await redirected();
+    store.dispatch(END);
+
+    window.history.replaceState({}, "", "/?code=code");
+    mockSpotify((request) => ({ data: isTokenRequest(request) ? TOKEN : USER }));
+    store = setupStore();
+    store.dispatch(startSession());
+    await settled(RequestStatus.SUCCESS);
+
+    expect(currentUrl()).toBe("/playlists/p1?sort=title#top");
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it("leaves no stray question mark in the URL", async () => {
+    window.history.replaceState({}, "", "/?code=code");
+    mockSpotify((request) => ({ data: isTokenRequest(request) ? TOKEN : USER }));
+
+    store.dispatch(startSession());
+    await settled(RequestStatus.SUCCESS);
+
+    expect(window.location.href).toBe(`${window.location.origin}/`);
+  });
+
+  it("reports a refused login, and keeps the page the user wanted for the next one", async () => {
+    window.history.replaceState({}, "", "/playlists/p1");
+    store.dispatch(startSession());
+    await redirected();
+    store.dispatch(END);
+
+    window.history.replaceState({}, "", "/?error=access_denied");
+    store = setupStore();
+    store.dispatch(startSession());
+    await settled(RequestStatus.ERROR);
+
+    expect(authState().error).toMatch(/refused/);
+    expect(currentUrl()).toBe("/playlists/p1");
   });
 
   it("fails without a code verifier", async () => {

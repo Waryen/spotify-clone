@@ -10,8 +10,10 @@ import { Toaster } from "./ui";
 
 const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
 
-const store = setupStore();
-const router = createAppRouter(createBrowserHistory());
+// Shared by the router and the sagas, which log the user in.
+const history = createBrowserHistory();
+const store = setupStore(undefined, history);
+const router = createAppRouter(history);
 
 root.render(
   <React.StrictMode>

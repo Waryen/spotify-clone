@@ -64,3 +64,22 @@ test("the user logs in again when the token cannot be refreshed", async ({ page 
   expect(searchParams.get("response_type")).toBe("code");
   expect(searchParams.get("scope")).toContain("playlist-read-private playlist-modify-private");
 });
+
+test("the user returns to the page they wanted after logging in", async ({ page }) => {
+  await page.addInitScript(() => localStorage.removeItem("access_token"));
+  await page.route(/^https:\/\/accounts\.spotify\.com\/authorize\?/, (route) => {
+    const redirectUri = new URL(route.request().url()).searchParams.get("redirect_uri");
+    return route.fulfill({ status: 302, headers: { location: `${redirectUri}/?code=e2e-code` } });
+  });
+  await page.route(TOKEN_URL, (route) =>
+    route.fulfill({
+      json: { access_token: NEW_TOKEN, refresh_token: "new-refresh", expires_in: 3600 }
+    })
+  );
+
+  await page.goto("/playlists/p1?sort=title");
+
+  await expect(page.getByRole("heading", { level: 1, name: "Playlist" })).toBeVisible();
+  await expect(page).toHaveURL("/playlists/p1?sort=title");
+  expect(await storedToken(page)).toBe(NEW_TOKEN);
+});

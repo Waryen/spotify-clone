@@ -1,3 +1,4 @@
+import type { RouterHistory } from "@tanstack/react-router";
 import type { SagaIterator } from "redux-saga";
 import { call, put, select, take, takeLeading } from "redux-saga/effects";
 
@@ -16,7 +17,15 @@ import type { User } from "@/types/models";
 import { redirectTo } from "./redirect";
 import { selectAccessToken } from "./selectors";
 import { accessTokenChanged, login, sessionFailed, sessionStarted, startSession } from "./slice";
-import { clearToken, loadToken, saveCodeVerifier, saveToken, takeCodeVerifier } from "./storage";
+import {
+  clearToken,
+  loadToken,
+  saveCodeVerifier,
+  saveReturnUrl,
+  saveToken,
+  takeCodeVerifier,
+  takeReturnUrl
+} from "./storage";
 
 /** The only place that sets a token, so that Redux and the storage always hold the same one. */
 function* setToken(token: Token): SagaIterator<void> {
@@ -55,14 +64,23 @@ export function* renewTokenSaga(): SagaIterator<string | undefined> {
   }
 }
 
-/** Returns the authorization code of the URL, if any, and removes it: it can be used only once. */
-function takeAuthorizationCode() {
-  const url = new URL(window.location.href);
+/**
+ * Returns the authorization code Spotify has added to the URL, if any, and goes back to the page the
+ * user wanted before the login. The code leaves the URL before it is used: it works only once.
+ */
+function takeAuthorizationCode(history: RouterHistory) {
+  const url = new URL(history.location.href, window.location.origin);
   const code = url.searchParams.get("code");
-  if (code) {
-    url.searchParams.delete("code");
-    window.history.replaceState({}, "", url);
-  }
+  const isRefused = url.searchParams.has("error");
+  if (!code && !isRefused) return null;
+
+  const returnUrl = takeReturnUrl();
+  // Not an answer to a login of this tab.
+  if (!code && !returnUrl) return null;
+
+  url.searchParams.delete("code");
+  history.replace(returnUrl ?? url.pathname + url.search + url.hash);
+  if (!code) throw new Error("Spotify refused the login. Reload the page to try again.");
   return code;
 }
 
@@ -73,9 +91,9 @@ function* exchangeCodeSaga(code: string): SagaIterator<void> {
   yield call(setToken, token);
 }
 
-function* startSessionSaga(): SagaIterator<void> {
+function* startSessionSaga(history: RouterHistory): SagaIterator<void> {
   try {
-    const code: string | null = yield call(takeAuthorizationCode);
+    const code: string | null = yield call(takeAuthorizationCode, history);
     if (code) {
       yield call(exchangeCodeSaga, code);
     } else if (!(yield call(renewTokenSaga))) {
@@ -91,21 +109,22 @@ function* startSessionSaga(): SagaIterator<void> {
   }
 }
 
-function* loginSaga(): SagaIterator<void> {
+function* loginSaga(history: RouterHistory): SagaIterator<void> {
   try {
     yield call(clearToken);
     const { url, codeVerifier }: { url: string; codeVerifier: string } =
       yield call(createLoginRequest);
     yield call(saveCodeVerifier, codeVerifier);
+    yield call(saveReturnUrl, history.location.href);
     yield call(redirectTo, url);
   } catch (error) {
     yield put(sessionFailed(getErrorMessage(error)));
   }
 }
 
-export default function* authSaga(): SagaIterator<void> {
-  yield takeLeading(login.type, loginSaga);
+export default function* authSaga(history: RouterHistory): SagaIterator<void> {
+  yield takeLeading(login.type, loginSaga, history);
   // Only once: React's strict mode runs effects twice, and a code can be exchanged only once.
   yield take(startSession.type);
-  yield call(startSessionSaga);
+  yield call(startSessionSaga, history);
 }

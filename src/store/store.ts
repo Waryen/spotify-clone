@@ -1,4 +1,5 @@
 import { configureStore } from "@reduxjs/toolkit";
+import { createBrowserHistory, type RouterHistory } from "@tanstack/react-router";
 import createSagaMiddleware from "redux-saga";
 
 import { connectAuth } from "@/containers/auth";
@@ -8,7 +9,11 @@ import rootSaga from "./sagas";
 
 export type RootState = ReturnType<typeof reducers>;
 
-export function setupStore(preloadedState?: Partial<RootState>) {
+/** In the app, `history` must be the one of the router. */
+export function setupStore(
+  preloadedState?: Partial<RootState>,
+  history: RouterHistory = createBrowserHistory()
+) {
   const sagaMiddleware = createSagaMiddleware();
 
   const store = configureStore({
@@ -18,7 +23,7 @@ export function setupStore(preloadedState?: Partial<RootState>) {
   });
 
   connectAuth(store, sagaMiddleware);
-  sagaMiddleware.run(rootSaga);
+  sagaMiddleware.run(rootSaga, history);
 
   return store;
 }

@@ -5,6 +5,7 @@ const REFRESH_TOKEN = "refresh_token";
 /** In seconds since the epoch. */
 const EXPIRES_AT = "expires_at";
 const CODE_VERIFIER = "code_verifier";
+const RETURN_URL = "return_url";
 
 export const saveToken = ({ accessToken, refreshToken, expiresAt }: Token) => {
   localStorage.setItem(ACCESS_TOKEN, accessToken);
@@ -33,4 +34,14 @@ export const takeCodeVerifier = () => {
   const codeVerifier = localStorage.getItem(CODE_VERIFIER);
   localStorage.removeItem(CODE_VERIFIER);
   return codeVerifier;
+};
+
+/** Remembers the page the user wanted during the login. Each tab has its own. */
+export const saveReturnUrl = (url: string) => sessionStorage.setItem(RETURN_URL, url);
+
+/** Returns null if this tab has not started a login. */
+export const takeReturnUrl = () => {
+  const url = sessionStorage.getItem(RETURN_URL);
+  sessionStorage.removeItem(RETURN_URL);
+  return url;
 };
