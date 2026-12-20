@@ -8,9 +8,10 @@ import { withTrackCount } from "./-withTrackCount";
 
 /** The playlists of the user, in the sidebar of every page. */
 export const Library = () => {
-  const { playlists, status, hasMore, loadMore } = usePlaylists();
+  const { playlists, playlistsInCreation, status, hasMore, loadMore } = usePlaylists();
+  const isEmpty = playlists.length === 0 && playlistsInCreation.length === 0;
 
-  if (playlists.length === 0 && status === RequestStatus.ERROR) {
+  if (isEmpty && status === RequestStatus.ERROR) {
     return (
       <Notice
         action={
@@ -23,10 +24,10 @@ export const Library = () => {
       </Notice>
     );
   }
-  if (playlists.length === 0 && status !== RequestStatus.SUCCESS) {
+  if (isEmpty && status !== RequestStatus.SUCCESS) {
     return <MediaNavSkeleton label="Loading your playlists" />;
   }
-  if (playlists.length === 0) return <Notice>You have no playlists yet.</Notice>;
+  if (isEmpty) return <Notice>You have no playlists yet.</Notice>;
 
   return (
     <InfiniteScroll
@@ -39,6 +40,10 @@ export const Library = () => {
       onLoadMore={loadMore}
     >
       <MediaNav label="Playlists">
+        {/* Spotify has not given them an ID yet, so there is nothing to open. */}
+        {playlistsInCreation.map(({ key, name }) => (
+          <MediaLink key={key} title={name} subtitle="Creating…" />
+        ))}
         {playlists.map(({ id, name, imageUrl, trackCount }) => (
           <MediaLink
             key={id}

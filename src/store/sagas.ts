@@ -5,5 +5,5 @@ import { authSaga } from "@/containers/auth";
 import { playlistsSaga } from "@/containers/playlists";
 
 export default function* rootSaga(history: RouterHistory) {
-  yield all([authSaga(history), playlistsSaga()]);
+  yield all([authSaga(history), playlistsSaga(history)]);
 }

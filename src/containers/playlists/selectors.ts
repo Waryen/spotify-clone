@@ -7,6 +7,7 @@ import { RequestStatus } from "@/types/requests";
 
 export const selectPlaylistsList = (state: RootState) => state.playlists;
 export const selectPlaylists = (state: RootState) => state.playlists.items;
+export const selectPlaylistsInCreation = (state: RootState) => state.playlists.inCreation;
 export const selectPlaylistsStatus = (state: RootState) => state.playlists.status;
 export const selectHasMorePlaylists = (state: RootState) => hasMorePages(state.playlists);
 export const selectPlaylist = (state: RootState, playlistId: string) =>

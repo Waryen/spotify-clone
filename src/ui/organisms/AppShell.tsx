@@ -5,6 +5,8 @@ export type AppShellProps = {
   home: ReactNode;
   search: ReactNode;
   sidebarTitle: string;
+  /** What the user can do with the content of the sidebar, next to its title. */
+  sidebarAction?: ReactNode;
   sidebar?: ReactNode;
   children: ReactNode;
 };
@@ -19,6 +21,7 @@ export const AppShell = ({
   home,
   search,
   sidebarTitle,
+  sidebarAction,
   sidebar,
   children
 }: AppShellProps) => {
@@ -38,9 +41,12 @@ export const AppShell = ({
           aria-labelledby={sidebarTitleId}
           className="flex max-h-72 shrink-0 flex-col gap-4 overflow-y-auto rounded-lg border border-border bg-surface p-4 md:max-h-none md:w-72"
         >
-          <h2 id={sidebarTitleId} className="font-bold">
-            {sidebarTitle}
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 id={sidebarTitleId} className="font-bold">
+              {sidebarTitle}
+            </h2>
+            {sidebarAction}
+          </div>
           {sidebar}
         </aside>
         <main className="min-w-0 flex-1 overflow-y-auto rounded-lg border border-border bg-surface p-6">

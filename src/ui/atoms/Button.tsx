@@ -16,7 +16,7 @@ const buttonVariants = cva(
           "bg-destructive text-destructive-foreground not-disabled:hover:bg-destructive-hover"
       },
       size: {
-        sm: "h-8 px-4 text-sm",
+        sm: "h-8 px-4 text-sm [&_svg]:size-4",
         md: "h-10 px-6 text-base",
         icon: "size-10 [&_svg]:size-5"
       }

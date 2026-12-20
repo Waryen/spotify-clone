@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { AppShell, Button, SearchField } from "@/ui";
 
+import { CreatePlaylist } from "./-CreatePlaylist";
 import { Library } from "./-Library";
 
 /** The search every page has. An empty one means no search. */
@@ -49,6 +50,7 @@ const RootLayout = () => {
         }
         search={<SearchField label="Search for tracks" value={q} onSearch={search} />}
         sidebarTitle="Your Library"
+        sidebarAction={<CreatePlaylist />}
         sidebar={<Library />}
       >
         <Outlet />

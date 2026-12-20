@@ -1,5 +1,6 @@
-import { createSlice, PayloadAction } from "@reduxjs/toolkit";
+import { createAction, createSlice, PayloadAction } from "@reduxjs/toolkit";
 
+import type { NewPlaylist } from "@/services/spotify";
 import {
   addPage,
   emptyList,
@@ -10,10 +11,26 @@ import {
 import type { Playlist } from "@/types/models";
 import type { ListPage } from "@/types/pagination";
 
-/** The library, in Spotify's order. */
-export type PlaylistsState = PaginatedState<Playlist>;
+/** A playlist that Spotify has not confirmed yet. Until then it has no ID, only a local key. */
+export interface PlaylistInCreation {
+  key: string;
+  name: string;
+}
 
-const initialState: PlaylistsState = emptyList;
+/** The library, in Spotify's order. */
+export interface PlaylistsState extends PaginatedState<Playlist> {
+  /** The most recent first. */
+  inCreation: PlaylistInCreation[];
+}
+
+const initialState: PlaylistsState = { ...emptyList, inCreation: [] };
+
+const removeInCreation = (state: PlaylistsState, key: string) => {
+  state.inCreation = state.inCreation.filter((playlist) => playlist.key !== key);
+};
+
+/** Asks for a new playlist. The saga turns it into the `creation…` actions below. */
+export const createPlaylist = createAction<NewPlaylist>("playlists/createPlaylist");
 
 const playlistsSlice = createSlice({
   name: "playlists",
@@ -31,10 +48,31 @@ const playlistsSlice = createSlice({
     },
     playlistsFailed: (state, action: PayloadAction<string>) => {
       setRequestError(state, action.payload);
+    },
+    creationStarted: (state, action: PayloadAction<PlaylistInCreation>) => {
+      state.inCreation.unshift(action.payload);
+    },
+    creationConfirmed: (
+      state,
+      { payload: { key, playlist } }: PayloadAction<{ key: string; playlist: Playlist }>
+    ) => {
+      removeInCreation(state, key);
+      // A page of the library loaded in the meantime may already hold it.
+      state.items = [playlist, ...state.items.filter(({ id }) => id !== playlist.id)];
+    },
+    creationFailed: (state, action: PayloadAction<string>) => {
+      removeInCreation(state, action.payload);
     }
   }
 });
 
-export const { loadPlaylists, playlistsLoaded, playlistsFailed } = playlistsSlice.actions;
+export const {
+  loadPlaylists,
+  playlistsLoaded,
+  playlistsFailed,
+  creationStarted,
+  creationConfirmed,
+  creationFailed
+} = playlistsSlice.actions;
 
 export default playlistsSlice.reducer;

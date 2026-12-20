@@ -151,6 +151,14 @@ describe("createPlaylist", () => {
 
     expect(JSON.parse(requests[0].body!)).toEqual({ name: "Mix" });
   });
+
+  it("puts the description on one line: Spotify does not accept line breaks", async () => {
+    const requests = mockSpotify(() => ({ status: 201, data: playlistResponse }));
+
+    await createPlaylist({ name: "Mix", description: "One \n\ntwo\r\nthree\n" });
+
+    expect(JSON.parse(requests[0].body!).description).toBe("One two three");
+  });
 });
 
 describe("getPlaylistTracks", () => {

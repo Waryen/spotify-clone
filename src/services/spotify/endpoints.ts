@@ -45,12 +45,15 @@ export interface NewPlaylist {
   description?: string;
 }
 
+/** Spotify does not accept line breaks in a description. */
+const toOneLine = (text: string) => text.replace(/\s*[\r\n]+\s*/g, " ").trim();
+
 export const createPlaylist = async ({ name, description }: NewPlaylist): Promise<Playlist> =>
   toPlaylist(
     await request<PlaylistResponse>({
       method: "POST",
       url: "/me/playlists",
-      data: { name, description: description || undefined }
+      data: { name, description: toOneLine(description ?? "") || undefined }
     })
   );
 

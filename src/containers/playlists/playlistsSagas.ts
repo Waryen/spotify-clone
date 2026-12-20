@@ -1,17 +1,28 @@
+import { nanoid } from "@reduxjs/toolkit";
+import type { RouterHistory } from "@tanstack/react-router";
 import type { SagaIterator } from "redux-saga";
-import { call, put, select, takeLatest, takeLeading } from "redux-saga/effects";
+import { call, put, select, takeEvery, takeLatest, takeLeading } from "redux-saga/effects";
 
 import {
+  createPlaylist as requestPlaylist,
   getPlaylists,
   getPlaylistTracks,
   SessionExpiredError,
   SpotifyError
 } from "@/services/spotify";
-import { getErrorMessage, loadPage, notifyError } from "@/store/toolkit";
+import { getErrorMessage, loadPage, notifyError, optimisticUpdate } from "@/store/toolkit";
 import type { Playlist, Track } from "@/types/models";
 
 import { selectPlaylistsList, selectTracksList } from "./selectors";
-import { loadPlaylists, playlistsFailed, playlistsLoaded } from "./slice";
+import {
+  createPlaylist,
+  creationConfirmed,
+  creationFailed,
+  creationStarted,
+  loadPlaylists,
+  playlistsFailed,
+  playlistsLoaded
+} from "./slice";
 import {
   closePlaylistTracks,
   loadMorePlaylistTracks,
@@ -36,6 +47,25 @@ function* loadPlaylistsSaga(): SagaIterator<void> {
     loaded: playlistsLoaded,
     onError: playlistsErrorSaga
   });
+}
+
+function* createPlaylistSaga({ payload }: ReturnType<typeof createPlaylist>): SagaIterator<void> {
+  const key: string = yield call(nanoid);
+  yield call(optimisticUpdate<Playlist>, {
+    apply: creationStarted({ key, name: payload.name }),
+    request: () => requestPlaylist(payload),
+    commit: (playlist) => creationConfirmed({ key, playlist }),
+    rollback: creationFailed(key),
+    successMessage: "Playlist created",
+    errorMessage: "Could not create the playlist"
+  });
+}
+
+function* openNewPlaylistSaga(
+  history: RouterHistory,
+  { payload }: ReturnType<typeof creationConfirmed>
+): SagaIterator<void> {
+  yield call(history.push, `/playlists/${encodeURIComponent(payload.playlist.id)}`);
 }
 
 function* tracksErrorSaga(error: unknown): SagaIterator<void> {
@@ -70,9 +100,11 @@ function* openPlaylistSaga(
   yield takeLeading(loadMorePlaylistTracks.type, loadTracksPageSaga, action.payload);
 }
 
-export default function* playlistsSaga(): SagaIterator<void> {
+export default function* playlistsSaga(history: RouterHistory): SagaIterator<void> {
   // One request at a time: React's strict mode runs effects twice.
   yield takeLeading(loadPlaylists.type, loadPlaylistsSaga);
+  yield takeEvery(createPlaylist.type, createPlaylistSaga);
+  yield takeEvery(creationConfirmed.type, openNewPlaylistSaga, history);
   // Only the open playlist matters.
   yield takeLatest([loadPlaylistTracks.type, closePlaylistTracks.type], openPlaylistSaga);
 }
