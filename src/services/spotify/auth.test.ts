@@ -30,7 +30,11 @@ describe("createLoginRequest", () => {
       redirect_uri: window.location.origin
     });
     expect(searchParams.get("scope")?.split(" ")).toEqual(
-      expect.arrayContaining(["playlist-read-private", "playlist-modify-private"])
+      expect.arrayContaining([
+        "playlist-read-private",
+        "playlist-read-collaborative",
+        "playlist-modify-private"
+      ])
     );
     expect(searchParams.get("scope")).not.toContain(",");
     expect(searchParams.get("code_challenge")).toMatch(/^[\w-]{43}$/);

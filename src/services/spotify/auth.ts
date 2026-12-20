@@ -10,6 +10,7 @@ const SCOPES = [
   "playlist-read-private",
   "playlist-modify-private",
   "playlist-modify-public",
+  "playlist-read-collaborative",
   "user-library-read"
 ];
 
