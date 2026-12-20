@@ -7,16 +7,21 @@ export const toUser = ({ id, display_name }: UserResponse): User => ({
   name: display_name || id
 });
 
+/** Parsing runs no script and loads nothing. */
+const htmlToText = (html: string) =>
+  new DOMParser().parseFromString(html, "text/html").body.textContent;
+
 export const toPlaylist = (playlist: PlaylistResponse): Playlist => ({
   id: playlist.id,
   name: playlist.name,
-  description: playlist.description ?? "",
+  description: htmlToText(playlist.description ?? ""),
   // Spotify sorts images from the largest to the smallest.
   imageUrl: playlist.images?.[0]?.url,
   url: playlist.external_urls.spotify,
   ownerId: playlist.owner.id,
+  ownerName: toUser(playlist.owner).name,
   isCollaborative: playlist.collaborative,
-  trackCount: playlist.items?.total ?? 0
+  trackCount: playlist.items?.total
 });
 
 export const toTrack = (track: TrackResponse): Track => ({

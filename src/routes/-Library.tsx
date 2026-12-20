@@ -4,7 +4,7 @@ import { usePlaylists } from "@/containers/playlists";
 import { RequestStatus } from "@/types/requests";
 import { Button, MediaLink, MediaNav, MediaNavSkeleton, Notice } from "@/ui";
 
-const formatTrackCount = (count: number) => `${count} ${count === 1 ? "track" : "tracks"}`;
+import { withTrackCount } from "./-withTrackCount";
 
 /** The playlists of the user, in the sidebar of every page. */
 export const Library = () => {
@@ -32,7 +32,7 @@ export const Library = () => {
         <MediaLink
           key={id}
           title={name}
-          subtitle={`Playlist · ${formatTrackCount(trackCount)}`}
+          subtitle={withTrackCount("Playlist", trackCount)}
           imageUrl={imageUrl}
         >
           {/* The search and the sorting do not change which playlist is the current one. */}

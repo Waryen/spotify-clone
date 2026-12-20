@@ -28,6 +28,7 @@ const playlist = {
   imageUrl: "large.jpg",
   url: "https://open.spotify.com/playlist/p1",
   ownerId: "user-1",
+  ownerName: "Ada",
   isCollaborative: false,
   trackCount: 12
 };
@@ -97,8 +98,29 @@ describe("getPlaylists", () => {
     }));
 
     await expect(getPlaylists()).resolves.toEqual([
-      { ...playlist, description: "", imageUrl: undefined, trackCount: 0 }
+      { ...playlist, description: "", imageUrl: undefined, trackCount: undefined }
     ]);
+  });
+});
+
+describe("the details of a playlist", () => {
+  const detailsOf = async (overrides: Parameters<typeof createPlaylistResponse>[0]) => {
+    mockSpotify(() => ({ data: { items: [createPlaylistResponse(overrides)], next: null } }));
+    return (await getPlaylists())[0];
+  };
+
+  it("falls back to the id of an owner who has no display name", async () => {
+    const { ownerName } = await detailsOf({ owner: { id: "user-2", display_name: null } });
+
+    expect(ownerName).toBe("user-2");
+  });
+
+  it("decodes the description, which Spotify sends as HTML", async () => {
+    const { description } = await detailsOf({
+      description: 'Rock &amp; roll, it&#x27;s <a href="https://example.com">here</a>'
+    });
+
+    expect(description).toBe("Rock & roll, it's here");
   });
 });
 

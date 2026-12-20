@@ -21,11 +21,12 @@ export interface UserResponse {
 export interface PlaylistResponse {
   id: string;
   name: string;
+  /** HTML: special characters are escaped. */
   description: string | null;
   collaborative: boolean;
   external_urls: ExternalUrls;
   images: Image[] | null;
-  owner: { id: string };
+  owner: UserResponse;
   /** Omitted when the contents are not accessible. */
   items?: { total: number };
 }

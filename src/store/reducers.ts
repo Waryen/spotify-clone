@@ -1,11 +1,12 @@
 import { combineReducers } from "@reduxjs/toolkit";
 
 import { authReducer } from "@/containers/auth";
-import { playlistsReducer } from "@/containers/playlists";
+import { playlistsReducer, playlistTracksReducer } from "@/containers/playlists";
 
 const rootReducer = combineReducers({
   authentication: authReducer,
-  playlists: playlistsReducer
+  playlists: playlistsReducer,
+  playlistTracks: playlistTracksReducer
 });
 
 export default rootReducer;

@@ -32,7 +32,7 @@ export const createPlaylistResponse = (
     collaborative: false,
     external_urls: { spotify: `https://open.spotify.com/playlist/${id}` },
     images: [{ url: IMAGE_URL }],
-    owner: { id: "user-1" },
+    owner: createUser(),
     items: { total: 0 },
     ...overrides
   };

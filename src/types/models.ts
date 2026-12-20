@@ -13,8 +13,10 @@ export interface Playlist {
   /** The page of the playlist on Spotify. */
   url?: string;
   ownerId: string;
+  ownerName: string;
   isCollaborative: boolean;
-  trackCount: number;
+  /** Unknown when Spotify does not give access to the tracks. */
+  trackCount?: number;
 }
 
 export interface Track {

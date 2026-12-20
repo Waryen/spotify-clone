@@ -28,6 +28,15 @@ describe("the library", () => {
     expect(links[0].querySelector("img")).toHaveAttribute("src", "data:image/png,zebra");
   });
 
+  it("leaves out the track count when Spotify does not give it", async () => {
+    answerWith({ name: "Followed", items: undefined });
+    renderWithProviders(undefined);
+
+    expect(await screen.findByRole("link", { name: /^Followed/ })).toHaveAccessibleName(
+      "Followed Playlist"
+    );
+  });
+
   it.each([[null], [[]]])("shows a placeholder when the cover is %j", async (images) => {
     answerWith({ images });
     renderWithProviders(undefined);

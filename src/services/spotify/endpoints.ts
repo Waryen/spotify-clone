@@ -42,10 +42,14 @@ export const createPlaylist = async ({ name, description }: NewPlaylist): Promis
   );
 
 /** The tracks of a playlist, without its podcast episodes and unavailable items. */
-export const getPlaylistTracks = async (playlistId: string): Promise<Track[]> => {
+export const getPlaylistTracks = async (
+  playlistId: string,
+  signal?: AbortSignal
+): Promise<Track[]> => {
   const items = await fetchAllPages<PlaylistItemResponse>(
     itemsUrl(playlistId),
-    PLAYLIST_ITEMS_LIMIT
+    PLAYLIST_ITEMS_LIMIT,
+    signal
   );
   return items
     .map(({ item }) => item)
