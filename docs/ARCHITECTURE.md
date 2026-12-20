@@ -56,4 +56,7 @@ expose a public API that other layers must go through.
   `expect` from `e2e/fixtures.ts`, which provides that session and refuses unmocked API calls.
 - Everything else is covered by unit tests with Vitest, focused on logic: state, side effects,
   API mapping and interactive design system components. Purely presentational code needs no tests.
-- CI runs lint, type check, unit and end-to-end tests in parallel on every push to `main`.
+- Unit and end-to-end tests mock Spotify with the same fixtures and `msw` handlers, in
+  `src/testing`. Unit tests render components with its `renderWithProviders`.
+- CI runs lint and format check, type check, unit and end-to-end tests in parallel on every push to
+  `main`.
