@@ -114,5 +114,6 @@ with `npx playwright install chromium`. To use a Chromium that is already instal
 `E2E_CHROMIUM_PATH` to its executable.
 
 They need no Spotify account: the fixtures in `e2e/fixtures.ts` start each page with a stored token
-and mock the Spotify API, so a test adds the API routes it needs with `page.route`, and any request
-left unmocked fails.
+and answer the Spotify API with the handlers the unit tests use too (`src/testing`). A test overrides
+them with `page.route`, or with the helpers for an expired token or a failed request. A test that
+leaves a call to Spotify unmocked fails.
