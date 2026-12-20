@@ -6,7 +6,7 @@ import {
   createPlaylistResponse,
   createTrack
 } from "../src/testing/fixtures";
-import { expect, failRequest, test } from "./fixtures";
+import { expect, failRequest, servePages, test } from "./fixtures";
 
 const ITEMS_URL = /^https:\/\/api\.spotify\.com\/v1\/playlists\/[^/]+\/items\?/;
 const PLAYLISTS_URL = /^https:\/\/api\.spotify\.com\/v1\/me\/playlists\?/;
@@ -45,22 +45,98 @@ for (const colorScheme of ["light", "dark"] as const) {
   });
 }
 
-test("every track is listed, beyond the first 100", async ({ page }) => {
-  const all = Array.from({ length: 101 }, (_, i) =>
-    createPlaylistItem(createTrack({ id: `t${i}`, name: `Track ${100 - i}` }))
+const items = (count: number, name = "Track") =>
+  Array.from({ length: count }, (_, i) =>
+    createPlaylistItem(createTrack({ id: `t${i}`, name: `${name} ${count - i}` }))
   );
-  await page.route(ITEMS_URL, (route) => {
-    const { searchParams } = new URL(route.request().url());
-    const offset = Number(searchParams.get("offset"));
-    const end = offset + Number(searchParams.get("limit"));
-    return route.fulfill({
-      json: createPage(all.slice(offset, end), end < all.length ? "next" : null)
-    });
+const EPISODE = createPlaylistItem({ type: "episode" });
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`the tracks load page by page with the keyboard in the ${colorScheme} theme`, async ({
+    page
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    const all = items(250);
+    // Left out of the table, but counted by Spotify.
+    all[10] = EPISODE;
+    const second = Promise.withResolvers<void>();
+    const offsets = await servePages(page, ITEMS_URL, all, (offset) =>
+      offset === 100 ? second.promise : undefined
+    );
+    const rows = main(page).getByRole("row");
+
+    await page.goto("/playlists/p1");
+    await expect(titles(page)).toHaveCount(99);
+    // Long enough for the next page to be asked for, if it were.
+    await page.waitForTimeout(300);
+    expect([...offsets]).toEqual([0]);
+
+    await main(page).getByRole("region", { name: "Tracks of Mix" }).focus();
+    await page.keyboard.press("End");
+    await expect(main(page).getByRole("status")).toHaveText("Loading more tracks");
+    await expect(main(page).locator(".animate-pulse").first()).toBeVisible();
+    await expect(titles(page)).toHaveCount(99);
+    second.resolve();
+    await expect(titles(page)).toHaveCount(199);
+
+    await page.keyboard.press("End");
+    await expect(titles(page)).toHaveCount(249);
+    await expect(main(page).getByRole("status")).toHaveCount(0);
+    expect([...offsets]).toEqual([0, 100, 200]);
+    const expected = Array.from({ length: 250 }, (_, i) => `Track ${250 - i}`);
+    expected.splice(10, 1);
+    await expect(titles(page)).toHaveText(expected);
+    await expect(rows.last()).toHaveText(/^249Track 1Ada/);
+    await expect(main(page)).toContainText("Ada · 3 tracks");
   });
+}
+
+test("pages that do not fill the view are completed without scrolling", async ({ page }) => {
+  // Two pages with nothing to show, then one with a single track, then the last one.
+  const all = [...Array(299).fill(EPISODE), ...items(2)];
+  const offsets = await servePages(page, ITEMS_URL, all);
 
   await page.goto("/playlists/p1");
 
-  await expect(titles(page)).toHaveText(all.map((_, i) => `Track ${100 - i}`));
+  await expect(titles(page)).toHaveText(["Track 2", "Track 1"]);
+  expect([...offsets]).toEqual([0, 100, 200, 300]);
+});
+
+test("a next page that fails keeps the tracks, and can be loaded again", async ({ page }) => {
+  const all = items(101);
+  await servePages(page, ITEMS_URL, all);
+  await page.goto("/playlists/p1");
+  await expect(titles(page)).toHaveCount(100);
+  await failRequest(page, "GET", ITEMS_URL);
+
+  await titles(page).last().scrollIntoViewIfNeeded();
+  await expect(main(page)).toContainText("More tracks could not be loaded.");
+  await expect(titles(page)).toHaveCount(100);
+
+  const offsets = await servePages(page, ITEMS_URL, all);
+  await main(page).getByRole("button", { name: "Try again" }).press("Enter");
+
+  await expect(titles(page)).toHaveCount(101);
+  expect([...offsets]).toEqual([100]);
+});
+
+test("a page that is still loading is not added to the next playlist", async ({ page }) => {
+  const late = Promise.withResolvers<void>();
+  const offsets = await servePages(page, /\/playlists\/p1\/items\?/, items(101), (offset) =>
+    offset === 100 ? late.promise : undefined
+  );
+  await page.goto("/playlists/p1");
+  await expect(titles(page)).toHaveCount(100);
+  await titles(page).last().scrollIntoViewIfNeeded();
+  await expect.poll(() => [...offsets]).toEqual([0, 100]);
+
+  await playlist(page, "Focus").click();
+  await expect(titles(page)).toHaveCount(3);
+  late.resolve();
+
+  // Long enough for the late page to be added, if it were.
+  await page.waitForTimeout(300);
+  await expect(titles(page)).toHaveText(["First track", "Second track", "Third track"]);
 });
 
 test("only the tracks of the last selected playlist are shown", async ({ page }) => {

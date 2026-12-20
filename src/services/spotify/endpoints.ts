@@ -1,8 +1,9 @@
 import type { Playlist, Track, User } from "@/types/models";
+import type { ListPage } from "@/types/pagination";
 
 import { request } from "./client";
 import { toPlaylist, toTrack, toUser } from "./mappers";
-import { fetchAllPages } from "./pagination";
+import { fetchPage } from "./pagination";
 import type {
   Page,
   PlaylistItemResponse,
@@ -23,9 +24,21 @@ const itemsUrl = (playlistId: string) => `/playlists/${encodeURIComponent(playli
 export const getCurrentUser = async (): Promise<User> =>
   toUser(await request<UserResponse>({ url: "/me" }));
 
+// Each list is returned one page at a time: pass the `nextCursor` of a page to get the next one.
+
 /** The playlists the current user owns or follows. */
-export const getPlaylists = async (): Promise<Playlist[]> =>
-  (await fetchAllPages<PlaylistResponse>("/me/playlists", PLAYLISTS_LIMIT)).map(toPlaylist);
+export const getPlaylists = async (
+  cursor = 0,
+  signal?: AbortSignal
+): Promise<ListPage<Playlist>> => {
+  const { items, nextCursor } = await fetchPage<PlaylistResponse>({
+    url: "/me/playlists",
+    limit: PLAYLISTS_LIMIT,
+    cursor,
+    signal
+  });
+  return { items: items.map(toPlaylist), nextCursor };
+};
 
 export interface NewPlaylist {
   name: string;
@@ -44,17 +57,20 @@ export const createPlaylist = async ({ name, description }: NewPlaylist): Promis
 /** The tracks of a playlist, without its podcast episodes and unavailable items. */
 export const getPlaylistTracks = async (
   playlistId: string,
+  cursor = 0,
   signal?: AbortSignal
-): Promise<Track[]> => {
-  const items = await fetchAllPages<PlaylistItemResponse>(
-    itemsUrl(playlistId),
-    PLAYLIST_ITEMS_LIMIT,
+): Promise<ListPage<Track>> => {
+  const { items, nextCursor } = await fetchPage<PlaylistItemResponse>({
+    url: itemsUrl(playlistId),
+    limit: PLAYLIST_ITEMS_LIMIT,
+    cursor,
     signal
-  );
-  return items
+  });
+  const tracks = items
     .map(({ item }) => item)
     .filter((item): item is TrackResponse => item?.type === "track")
     .map(toTrack);
+  return { items: tracks, nextCursor };
 };
 
 /** Adds tracks, at most 100, at the end of a playlist. */
@@ -71,18 +87,12 @@ export const removeTracks = async (playlistId: string, uris: string[]): Promise<
   });
 };
 
-export interface SearchPage {
-  tracks: Track[];
-  /** Pass it to `searchTracks` to get the next page. Undefined on the last one. */
-  nextCursor?: number;
-}
-
-export const searchTracks = async (query: string, cursor = 0): Promise<SearchPage> => {
+export const searchTracks = async (query: string, cursor = 0): Promise<ListPage<Track>> => {
   const { tracks } = await request<{ tracks: Page<TrackResponse> }>({
     url: "/search",
     params: { q: query, type: "track", limit: SEARCH_LIMIT, offset: cursor }
   });
   const next = cursor + SEARCH_LIMIT;
   const hasNext = tracks.next !== null && next + SEARCH_LIMIT <= SEARCH_MAX_RESULTS;
-  return { tracks: tracks.items.map(toTrack), nextCursor: hasNext ? next : undefined };
+  return { items: tracks.items.map(toTrack), nextCursor: hasNext ? next : undefined };
 };

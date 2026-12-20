@@ -2,6 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { createError, createPage, createPlaylistResponse } from "@/testing/fixtures";
+import { scrollToEnd } from "@/testing/intersectionObserver";
 import { mockSpotify } from "@/testing/mockSpotify";
 import { renderWithProviders } from "@/testing/renderWithProviders";
 
@@ -105,6 +106,36 @@ describe("the library", () => {
 
     expect(await screen.findByRole("link", { name: /^Mix/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  });
+
+  it("loads the next playlists near the end, and can try again", async () => {
+    const user = userEvent.setup();
+    const first = Array.from({ length: 2 }, (_, i) => createPlaylistResponse({ id: `a${i}` }));
+    mockSpotify(({ url }) => ({
+      data: createPage(first, url.includes("offset=0") ? "next" : null)
+    }));
+    renderWithProviders(undefined);
+    const sidebar = await library();
+    expect(await within(sidebar).findAllByRole("link")).toHaveLength(2);
+
+    const failure = Promise.withResolvers<void>();
+    mockSpotify(async () => {
+      await failure.promise;
+      return { status: 500, data: createError(500, "Oops") };
+    });
+    scrollToEnd(sidebar);
+    expect(await within(sidebar).findByText("Loading more playlists")).toBeInTheDocument();
+    failure.resolve();
+    const retry = await within(sidebar).findByRole("button", { name: "Try again" });
+    expect(within(sidebar).getByText("More playlists could not be loaded.")).toBeInTheDocument();
+    expect(within(sidebar).getAllByRole("link")).toHaveLength(2);
+
+    answerWith({ id: "b", name: "Last" });
+    await user.click(retry);
+
+    expect(await within(sidebar).findByRole("link", { name: /^Last/ })).toBeInTheDocument();
+    expect(within(sidebar).getAllByRole("link")).toHaveLength(3);
+    expect(within(sidebar).queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
   });
 });
 

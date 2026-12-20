@@ -1,5 +1,5 @@
 import type { SagaIterator } from "redux-saga";
-import { call, cancelled, put, takeLatest, takeLeading } from "redux-saga/effects";
+import { call, put, select, takeLatest, takeLeading } from "redux-saga/effects";
 
 import {
   getPlaylists,
@@ -7,56 +7,72 @@ import {
   SessionExpiredError,
   SpotifyError
 } from "@/services/spotify";
-import { getErrorMessage, notifyError } from "@/store/toolkit";
+import { getErrorMessage, loadPage, notifyError } from "@/store/toolkit";
 import type { Playlist, Track } from "@/types/models";
 
+import { selectPlaylistsList, selectTracksList } from "./selectors";
 import { loadPlaylists, playlistsFailed, playlistsLoaded } from "./slice";
 import {
   closePlaylistTracks,
+  loadMorePlaylistTracks,
   loadPlaylistTracks,
   playlistTracksFailed,
-  playlistTracksLoaded
+  playlistTracksLoaded,
+  type PlaylistTracksState
 } from "./tracksSlice";
 
-function* loadPlaylistsSaga(): SagaIterator<void> {
-  try {
-    const playlists: Playlist[] = yield call(getPlaylists);
-    yield put(playlistsLoaded(playlists));
-  } catch (error) {
-    // The client has already started a new login.
-    if (error instanceof SessionExpiredError) return;
-    const message = getErrorMessage(error);
-    yield put(playlistsFailed(message));
-    yield notifyError("Could not load your playlists", message);
-  }
+function* playlistsErrorSaga(error: unknown): SagaIterator<void> {
+  // The client has already started a new login.
+  if (error instanceof SessionExpiredError) return;
+  const message = getErrorMessage(error);
+  yield put(playlistsFailed(message));
+  yield notifyError("Could not load your playlists", message);
 }
 
-function* loadPlaylistTracksSaga(
+function* loadPlaylistsSaga(): SagaIterator<void> {
+  yield call(loadPage<Playlist>, {
+    selectList: selectPlaylistsList,
+    fetchPage: getPlaylists,
+    loaded: playlistsLoaded,
+    onError: playlistsErrorSaga
+  });
+}
+
+function* tracksErrorSaga(error: unknown): SagaIterator<void> {
+  // The client has already started a new login.
+  if (error instanceof SessionExpiredError) return;
+  const message = getErrorMessage(error);
+  // Only the first page is asked for without a cursor.
+  const { nextCursor }: PlaylistTracksState = yield select(selectTracksList);
+  // Expected for some followed playlists: the page explains it, so it is not a failure to report.
+  const isDenied =
+    nextCursor === undefined && error instanceof SpotifyError && error.status === 403;
+  yield put(playlistTracksFailed({ message, isDenied }));
+  if (!isDenied) yield notifyError("Could not load the tracks", message);
+}
+
+function* loadTracksPageSaga(playlistId: string): SagaIterator<void> {
+  yield call(loadPage<Track>, {
+    selectList: selectTracksList,
+    fetchPage: (cursor, signal) => getPlaylistTracks(playlistId, cursor, signal),
+    loaded: playlistTracksLoaded,
+    onError: tracksErrorSaga
+  });
+}
+
+/** Loads the pages of a playlist for as long as it is open. */
+function* openPlaylistSaga(
   action: ReturnType<typeof loadPlaylistTracks | typeof closePlaylistTracks>
 ): SagaIterator<void> {
   // Closing a playlist only cancels its load.
   if (!loadPlaylistTracks.match(action)) return;
-  const controller = new AbortController();
-  try {
-    const tracks: Track[] = yield call(getPlaylistTracks, action.payload, controller.signal);
-    yield put(playlistTracksLoaded(tracks));
-  } catch (error) {
-    // The client has already started a new login.
-    if (error instanceof SessionExpiredError) return;
-    const message = getErrorMessage(error);
-    // Expected for some followed playlists: the page explains it, so it is not a failure to report.
-    const isDenied = error instanceof SpotifyError && error.status === 403;
-    yield put(playlistTracksFailed({ message, isDenied }));
-    if (!isDenied) yield notifyError("Could not load the tracks", message);
-  } finally {
-    // The playlist was closed: the pages left are of no use.
-    if (yield cancelled()) controller.abort();
-  }
+  yield call(loadTracksPageSaga, action.payload);
+  yield takeLeading(loadMorePlaylistTracks.type, loadTracksPageSaga, action.payload);
 }
 
 export default function* playlistsSaga(): SagaIterator<void> {
   // One request at a time: React's strict mode runs effects twice.
   yield takeLeading(loadPlaylists.type, loadPlaylistsSaga);
   // Only the open playlist matters.
-  yield takeLatest([loadPlaylistTracks.type, closePlaylistTracks.type], loadPlaylistTracksSaga);
+  yield takeLatest([loadPlaylistTracks.type, closePlaylistTracks.type], openPlaylistSaga);
 }

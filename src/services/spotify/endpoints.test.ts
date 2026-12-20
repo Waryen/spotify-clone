@@ -76,7 +76,7 @@ describe("getCurrentUser", () => {
 });
 
 describe("getPlaylists", () => {
-  it("fetches and maps every page", async () => {
+  it("returns a page of playlists and the cursor of the next one", async () => {
     const requests = mockSpotify(({ url }) => ({
       data:
         query(url).offset === "0"
@@ -84,11 +84,22 @@ describe("getPlaylists", () => {
           : { items: [{ ...playlistResponse, id: "p2" }], next: null }
     }));
 
-    await expect(getPlaylists()).resolves.toEqual([playlist, { ...playlist, id: "p2" }]);
+    const first = await getPlaylists();
+    expect(first).toEqual({ items: [playlist], nextCursor: 50 });
+    await expect(getPlaylists(first.nextCursor)).resolves.toEqual({
+      items: [{ ...playlist, id: "p2" }],
+      nextCursor: undefined
+    });
     expect(requests.map(({ url }) => url)).toEqual([
       `${API}/me/playlists?limit=50&offset=0`,
       `${API}/me/playlists?limit=50&offset=50`
     ]);
+  });
+
+  it("stops at a page that does not say whether there is a next one", async () => {
+    mockSpotify(() => ({ data: { items: [] } }));
+
+    await expect(getPlaylists()).resolves.toEqual({ items: [], nextCursor: undefined });
   });
 
   it("maps a playlist without description, images or items", async () => {
@@ -97,7 +108,7 @@ describe("getPlaylists", () => {
       data: { items: [{ ...rest, description: null, images: null }], next: null }
     }));
 
-    await expect(getPlaylists()).resolves.toEqual([
+    expect((await getPlaylists()).items).toEqual([
       { ...playlist, description: "", imageUrl: undefined, trackCount: undefined }
     ]);
   });
@@ -106,7 +117,7 @@ describe("getPlaylists", () => {
 describe("the details of a playlist", () => {
   const detailsOf = async (overrides: Parameters<typeof createPlaylistResponse>[0]) => {
     mockSpotify(() => ({ data: { items: [createPlaylistResponse(overrides)], next: null } }));
-    return (await getPlaylists())[0];
+    return (await getPlaylists()).items[0];
   };
 
   it("falls back to the id of an owner who has no display name", async () => {
@@ -143,7 +154,7 @@ describe("createPlaylist", () => {
 });
 
 describe("getPlaylistTracks", () => {
-  it("fetches and maps every page", async () => {
+  it("returns a page of tracks and the cursor of the next one", async () => {
     const requests = mockSpotify(({ url }) => ({
       data:
         query(url).offset === "0"
@@ -151,26 +162,34 @@ describe("getPlaylistTracks", () => {
           : { items: [{ item: trackResponse("2") }], next: null }
     }));
 
-    await expect(getPlaylistTracks("p1")).resolves.toEqual([track("1"), track("2")]);
+    const first = await getPlaylistTracks("p1");
+    expect(first).toEqual({ items: [track("1")], nextCursor: 100 });
+    await expect(getPlaylistTracks("p1", first.nextCursor)).resolves.toEqual({
+      items: [track("2")],
+      nextCursor: undefined
+    });
     expect(requests.map(({ url }) => url)).toEqual([
       `${API}/playlists/p1/items?limit=100&offset=0`,
       `${API}/playlists/p1/items?limit=100&offset=100`
     ]);
   });
 
-  it("skips unavailable tracks and podcast episodes", async () => {
-    mockSpotify(() => ({
+  it("skips unavailable tracks and podcast episodes, which the cursor still counts", async () => {
+    mockSpotify(({ url }) => ({
       data: {
         items: [
           { item: null },
           { item: { ...trackResponse("e"), type: "episode" } },
           { item: trackResponse("1") }
         ],
-        next: null
+        next: query(url).offset === "0" ? "next" : null
       }
     }));
 
-    await expect(getPlaylistTracks("p1")).resolves.toEqual([track("1")]);
+    await expect(getPlaylistTracks("p1")).resolves.toEqual({
+      items: [track("1")],
+      nextCursor: 100
+    });
   });
 
   it("identifies a local file, which has no Spotify id or link, by its URI", async () => {
@@ -192,7 +211,7 @@ describe("getPlaylistTracks", () => {
       }
     }));
 
-    await expect(getPlaylistTracks("p1")).resolves.toEqual([
+    expect((await getPlaylistTracks("p1")).items).toEqual([
       { ...track("1"), id: uri, uri, url: undefined, imageUrl: undefined }
     ]);
   });
@@ -236,9 +255,9 @@ describe("searchTracks", () => {
     }));
 
     const first = await searchTracks("daft punk");
-    expect(first).toEqual({ tracks: [track("1")], nextCursor: 10 });
+    expect(first).toEqual({ items: [track("1")], nextCursor: 10 });
     await expect(searchTracks("daft punk", first.nextCursor)).resolves.toEqual({
-      tracks: [track("2")],
+      items: [track("2")],
       nextCursor: undefined
     });
 

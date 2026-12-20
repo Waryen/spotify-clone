@@ -3,23 +3,21 @@ import { useCallback, useEffect } from "react";
 import { useAppDispatch, useAppSelector } from "@/store/toolkit";
 
 import { selectPlaylistTracks } from "./selectors";
-import { closePlaylistTracks, loadPlaylistTracks } from "./tracksSlice";
+import { closePlaylistTracks, loadMorePlaylistTracks, loadPlaylistTracks } from "./tracksSlice";
 
-/** Loads the tracks of a playlist while it is open. `reload` loads them again. */
+/**
+ * The tracks of a playlist while it is open. The first page loads at once, and `loadMore` loads the
+ * next one, or the one that failed.
+ */
 export const usePlaylistTracks = (playlistId: string) => {
   const dispatch = useAppDispatch();
-  const { tracks, status, isDenied } = useAppSelector((state) =>
-    selectPlaylistTracks(state, playlistId)
-  );
-  const reload = useCallback(
-    () => void dispatch(loadPlaylistTracks(playlistId)),
-    [dispatch, playlistId]
-  );
+  const list = useAppSelector((state) => selectPlaylistTracks(state, playlistId));
+  const loadMore = useCallback(() => void dispatch(loadMorePlaylistTracks()), [dispatch]);
 
   useEffect(() => {
-    reload();
+    dispatch(loadPlaylistTracks(playlistId));
     return () => void dispatch(closePlaylistTracks());
-  }, [dispatch, reload]);
+  }, [dispatch, playlistId]);
 
-  return { tracks, status, isDenied, reload };
+  return { ...list, loadMore };
 };

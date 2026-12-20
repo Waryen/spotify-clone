@@ -6,7 +6,12 @@ import { createError, createPage, createPlaylistItem, createTrack } from "@/test
 import { mockSpotify } from "@/testing/mockSpotify";
 import { RequestStatus } from "@/types/requests";
 
-import { closePlaylistTracks, loadPlaylistTracks, selectPlaylistTracks } from ".";
+import {
+  closePlaylistTracks,
+  loadMorePlaylistTracks,
+  loadPlaylistTracks,
+  selectPlaylistTracks
+} from ".";
 
 let store: AppStore;
 
@@ -16,6 +21,11 @@ const settled = (playlistId: string, status: RequestStatus) =>
   vi.waitFor(() => expect(tracksOf(playlistId).status).toBe(status));
 const pageOf = (name: string, next: string | null = null) =>
   createPage([createPlaylistItem(createTrack({ name }))], next);
+
+/** A page that holds nothing but a podcast episode. */
+const LEFT_OUT = createPage([createPlaylistItem({ type: "episode" })], "next");
+const offsets = (requests: { url: string }[]) =>
+  requests.map(({ url }) => Number(new URL(url).searchParams.get("offset")));
 
 beforeEach(() => {
   vi.spyOn(toast, "error").mockReturnValue("");
@@ -29,16 +39,84 @@ afterEach(() => {
 });
 
 describe("loading the tracks of a playlist", () => {
-  it("keeps every page, in the order of the playlist", async () => {
-    mockSpotify(({ url }) => ({
+  it("adds one page each time more are asked for, in the order of the playlist", async () => {
+    const requests = mockSpotify(({ url }) => ({
       data: url.includes("offset=0") ? pageOf("Zebra", "next") : pageOf("Apple")
     }));
 
     store.dispatch(loadPlaylistTracks("p1"));
     expect(tracksOf("p1")).toMatchObject({ status: RequestStatus.PENDING, tracks: [] });
     await settled("p1", RequestStatus.SUCCESS);
+    expect(names("p1")).toEqual(["Zebra"]);
+    expect(tracksOf("p1").hasMore).toBe(true);
+    expect(offsets(requests)).toEqual([0]);
 
+    // Scrolling can ask for the same page twice.
+    store.dispatch(loadMorePlaylistTracks());
+    store.dispatch(loadMorePlaylistTracks());
+    expect(tracksOf("p1").status).toBe(RequestStatus.PENDING);
+    expect(names("p1")).toEqual(["Zebra"]);
+    await settled("p1", RequestStatus.SUCCESS);
     expect(names("p1")).toEqual(["Zebra", "Apple"]);
+    expect(tracksOf("p1").hasMore).toBe(false);
+
+    store.dispatch(loadMorePlaylistTracks());
+    expect(tracksOf("p1").status).toBe(RequestStatus.SUCCESS);
+    expect(offsets(requests)).toEqual([0, 100]);
+  });
+
+  it("goes on to the next page while all the items are left out", async () => {
+    const requests = mockSpotify(({ url }) => ({
+      data: url.includes("offset=200") ? pageOf("Song") : LEFT_OUT
+    }));
+
+    store.dispatch(loadPlaylistTracks("p1"));
+    await settled("p1", RequestStatus.SUCCESS);
+
+    expect(names("p1")).toEqual(["Song"]);
+    expect(offsets(requests)).toEqual([0, 100, 200]);
+  });
+
+  it("keeps the tracks when the next page fails, even a denied one, and loads it again", async () => {
+    mockSpotify(({ url }) => ({ data: pageOf("Zebra", url.includes("offset=0") ? "next" : null) }));
+    store.dispatch(loadPlaylistTracks("p1"));
+    await settled("p1", RequestStatus.SUCCESS);
+
+    mockSpotify(() => ({ status: 403, data: createError(403, "Forbidden") }));
+    store.dispatch(loadMorePlaylistTracks());
+    await settled("p1", RequestStatus.ERROR);
+    expect(names("p1")).toEqual(["Zebra"]);
+    expect(tracksOf("p1").isDenied).toBe(false);
+    expect(toast.error).toHaveBeenCalledOnce();
+
+    const requests = mockSpotify(() => ({ data: pageOf("Apple") }));
+    store.dispatch(loadMorePlaylistTracks());
+    await settled("p1", RequestStatus.SUCCESS);
+    expect(names("p1")).toEqual(["Zebra", "Apple"]);
+    expect(offsets(requests)).toEqual([100]);
+  });
+
+  it("never adds the next page of a playlist to another one", async () => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const requests = mockSpotify(async ({ url }) => {
+      if (url.includes("/p2/")) return { data: pageOf("Second") };
+      if (url.includes("offset=0")) return { data: pageOf("First", "next") };
+      await promise;
+      return { data: pageOf("Late") };
+    });
+    store.dispatch(loadPlaylistTracks("p1"));
+    await settled("p1", RequestStatus.SUCCESS);
+    store.dispatch(loadMorePlaylistTracks());
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+
+    store.dispatch(loadPlaylistTracks("p2"));
+    await settled("p2", RequestStatus.SUCCESS);
+    resolve();
+    // Long enough for the late page to be added, if it were.
+    await new Promise((done) => setTimeout(done, 50));
+
+    expect(names("p2")).toEqual(["Second"]);
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("never gives the tracks of a playlist to another one", async () => {
@@ -99,7 +177,7 @@ describe("loading the tracks of a playlist", () => {
     });
 
     mockSpotify(() => ({ data: pageOf("Song") }));
-    store.dispatch(loadPlaylistTracks("p1"));
+    store.dispatch(loadMorePlaylistTracks());
     await settled("p1", RequestStatus.SUCCESS);
 
     expect(names("p1")).toEqual(["Song"]);

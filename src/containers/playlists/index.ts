@@ -1,8 +1,14 @@
 export { default as playlistsSaga } from "./playlistsSagas";
-export { selectPlaylists, selectPlaylistsStatus, selectPlaylistTracks } from "./selectors";
+export {
+  selectHasMorePlaylists,
+  selectPlaylists,
+  selectPlaylistsStatus,
+  selectPlaylistTracks
+} from "./selectors";
 export { loadPlaylists, default as playlistsReducer } from "./slice";
 export {
   closePlaylistTracks,
+  loadMorePlaylistTracks,
   loadPlaylistTracks,
   default as playlistTracksReducer
 } from "./tracksSlice";

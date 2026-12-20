@@ -24,9 +24,9 @@ describe("the default handlers", () => {
     const ids = (items: { id: string | null }[]) => items.map(({ id }) => id);
 
     expect((await getCurrentUser()).id).toBe(USER.id);
-    expect(ids(await getPlaylists())).toEqual(ids(PLAYLISTS));
-    expect(ids(await getPlaylistTracks(PLAYLISTS[0].id))).toEqual(ids(TRACKS));
-    expect(ids((await searchTracks("ada")).tracks)).toEqual(ids(TRACKS));
+    expect(ids((await getPlaylists()).items)).toEqual(ids(PLAYLISTS));
+    expect(ids((await getPlaylistTracks(PLAYLISTS[0].id)).items)).toEqual(ids(TRACKS));
+    expect(ids((await searchTracks("ada")).items)).toEqual(ids(TRACKS));
   });
 
   it("accept every change", async () => {

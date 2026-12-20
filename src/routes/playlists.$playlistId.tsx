@@ -6,6 +6,7 @@ import type { Playlist } from "@/types/models";
 import { RequestStatus } from "@/types/requests";
 import {
   Button,
+  InfiniteScroll,
   MediaHeader,
   MediaHeaderSkeleton,
   Message,
@@ -26,7 +27,7 @@ const searchSchema = z.object({
 });
 
 const PlaylistTracks = ({ playlist }: { playlist: Playlist }) => {
-  const { tracks, status, isDenied, reload } = usePlaylistTracks(playlist.id);
+  const { tracks, status, hasMore, isDenied, loadMore } = usePlaylistTracks(playlist.id);
 
   if (isDenied) {
     return (
@@ -45,11 +46,11 @@ const PlaylistTracks = ({ playlist }: { playlist: Playlist }) => {
       </Notice>
     );
   }
-  if (status === RequestStatus.ERROR) {
+  if (tracks.length === 0 && status === RequestStatus.ERROR) {
     return (
       <Notice
         action={
-          <Button variant="secondary" size="sm" onClick={reload}>
+          <Button variant="secondary" size="sm" onClick={loadMore}>
             Try again
           </Button>
         }
@@ -58,18 +59,32 @@ const PlaylistTracks = ({ playlist }: { playlist: Playlist }) => {
       </Notice>
     );
   }
-  if (status !== RequestStatus.SUCCESS) return <TrackTableSkeleton label="Loading the tracks" />;
+  if (tracks.length === 0 && status !== RequestStatus.SUCCESS) {
+    return <TrackTableSkeleton label="Loading the tracks" />;
+  }
   if (tracks.length === 0) {
     return (
       <Notice>There are no tracks in this playlist yet. Search for tracks to add some.</Notice>
     );
   }
-  return <TrackTable label={`Tracks of ${playlist.name}`} tracks={tracks} />;
+  return (
+    <InfiniteScroll
+      hasMore={hasMore}
+      isLoading={status === RequestStatus.PENDING}
+      hasFailed={status === RequestStatus.ERROR}
+      loadingLabel="Loading more tracks"
+      errorMessage="More tracks could not be loaded."
+      skeleton={<TrackTableSkeleton />}
+      onLoadMore={loadMore}
+    >
+      <TrackTable label={`Tracks of ${playlist.name}`} tracks={tracks} />
+    </InfiniteScroll>
+  );
 };
 
 const PlaylistPage = () => {
   const { playlistId } = Route.useParams();
-  const { playlist, status, reload } = usePlaylist(playlistId);
+  const { playlist, status, retry } = usePlaylist(playlistId);
 
   if (playlist) {
     const { name, description, ownerName, trackCount, imageUrl } = playlist;
@@ -91,7 +106,7 @@ const PlaylistPage = () => {
       <Message
         title="Something went wrong"
         description="This playlist could not be loaded."
-        action={<Button onClick={reload}>Try again</Button>}
+        action={<Button onClick={retry}>Try again</Button>}
       />
     );
   }

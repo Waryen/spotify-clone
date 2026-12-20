@@ -8,6 +8,7 @@ import {
   createPlaylistResponse,
   createTrack
 } from "@/testing/fixtures";
+import { scrollToEnd } from "@/testing/intersectionObserver";
 import { mockSpotify } from "@/testing/mockSpotify";
 import { renderWithProviders } from "@/testing/renderWithProviders";
 import { RequestStatus } from "@/types/requests";
@@ -126,6 +127,40 @@ describe("the tracks of a playlist", () => {
     );
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
   });
+
+  it("are completed near the end, and a failed page can be loaded again", async () => {
+    const user = userEvent.setup();
+    const rows = (table: HTMLElement) =>
+      within(table)
+        .getAllByRole("row")
+        .slice(1)
+        .map(({ textContent }) => textContent?.slice(0, 5));
+    const more = (name: string) => createPage([createPlaylistItem(createTrack({ name }))], "next");
+    mockSpotify(({ url }) => {
+      if (url.includes("/me/playlists")) return libraryOf(MIX);
+      return url.includes("offset=0") ? { data: more("AAAA") } : tracksOf();
+    });
+    openPlaylist();
+    const table = await screen.findByRole("table");
+    const main = screen.getByRole("main");
+
+    const failure = Promise.withResolvers<Reply>();
+    mockPage(libraryOf(MIX), failure.promise);
+    scrollToEnd(main);
+    expect(await within(main).findByText("Loading more tracks")).toBeInTheDocument();
+    expect(rows(table)).toEqual(["1AAAA"]);
+    failure.resolve(FAILURE);
+    const retry = await within(main).findByRole("button", { name: "Try again" });
+    expect(within(main).getByText("More tracks could not be loaded.")).toBeInTheDocument();
+    expect(rows(table)).toEqual(["1AAAA"]);
+
+    mockPage(libraryOf(MIX), tracksOf("BBBB"));
+    await user.click(retry);
+    await vi.waitFor(() => expect(rows(table)).toEqual(["1AAAA", "2BBBB"]));
+    expect(within(main).queryByRole("status")).not.toBeInTheDocument();
+    // The count is the one of the playlist, not the number of tracks loaded.
+    expect(within(main).getByText("Ada · 2 tracks")).toBeInTheDocument();
+  });
 });
 
 describe("leaving a playlist", () => {
@@ -152,6 +187,37 @@ describe("a playlist that cannot be shown", () => {
       await screen.findByRole("heading", { level: 1, name: "Playlist not found" })
     ).toBeInTheDocument();
     expect(requests.filter(({ url }) => url.includes("/items"))).toEqual([]);
+  });
+
+  it("is looked for in the whole library before it is not found", async () => {
+    const last = Promise.withResolvers<Reply>();
+    const requests = mockSpotify(({ url }) => {
+      if (!url.includes("/me/playlists")) return tracksOf("Song");
+      return url.includes("offset=0") ? { data: createPage([MIX], "next") } : last.promise;
+    });
+    openPlaylist("unknown");
+
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    expect(screen.getByText("Loading the playlist")).toBeInTheDocument();
+    expect(screen.queryByText("Playlist not found")).not.toBeInTheDocument();
+    last.resolve({ data: createPage([]) });
+
+    expect(await screen.findByText("Playlist not found")).toBeInTheDocument();
+  });
+
+  it("is shown once the library has loaded far enough, and no further", async () => {
+    const requests = mockSpotify(({ url }) => {
+      if (!url.includes("/me/playlists")) return tracksOf("Song");
+      const index = Number(new URL(url).searchParams.get("offset")) / 50;
+      const playlist = createPlaylistResponse({ id: `p${index}`, name: `Mix p${index}` });
+      return { data: createPage([playlist], index < 4 ? "next" : null) };
+    });
+    openPlaylist("p2");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Mix p2" })).toBeInTheDocument();
+    expect(await screen.findByRole("rowheader", { name: "Song" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Mix p2/ })).toHaveAttribute("aria-current", "page");
+    expect(requests.filter(({ url }) => url.includes("/me/playlists"))).toHaveLength(3);
   });
 
   it("can be loaded again when the library has failed", async () => {

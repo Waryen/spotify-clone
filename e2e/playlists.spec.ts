@@ -1,7 +1,7 @@
 import { Locator, Page } from "@playwright/test";
 
 import { createPage, createPlaylistResponse } from "../src/testing/fixtures";
-import { expect, failRequest, test } from "./fixtures";
+import { expect, failRequest, servePages, test } from "./fixtures";
 
 const PLAYLISTS_URL = /^https:\/\/api\.spotify\.com\/v1\/me\/playlists\?/;
 
@@ -31,31 +31,96 @@ const contrast = ({ name, row }: Style) => {
   return (light + 0.05) / (dark + 0.05);
 };
 
-test("the library lists every playlist, in Spotify's order", async ({ page }) => {
-  const all = Array.from({ length: 51 }, (_, i) =>
+const playlists = (count: number) =>
+  Array.from({ length: count }, (_, i) =>
     createPlaylistResponse({
       id: `p${i}`,
-      name: `Playlist ${50 - i}`,
+      name: `Playlist ${count - i}`,
       items: { total: i },
       ...(i === 1 && { images: null })
     })
   );
-  await page.route(PLAYLISTS_URL, (route) => {
-    const { searchParams } = new URL(route.request().url());
-    const end = Number(searchParams.get("offset")) + Number(searchParams.get("limit"));
-    const items = all.slice(Number(searchParams.get("offset")), end);
-    return route.fulfill({ json: createPage(items, end < all.length ? "next" : null) });
-  });
+
+test("the library loads page by page as it is scrolled, in Spotify's order", async ({ page }) => {
+  const all = playlists(101);
+  const names = all.map(({ name }) => new RegExp(`^${name}Playlist · \\d+ track`));
+  const second = Promise.withResolvers<void>();
+  const offsets = await servePages(page, PLAYLISTS_URL, all, (offset) =>
+    offset === 50 ? second.promise : undefined
+  );
 
   await page.goto("/");
 
   const links = library(page).getByRole("link");
-  await expect(links).toHaveText(
-    all.map(({ name }) => new RegExp(`^${name}Playlist · \\d+ track`))
-  );
+  await expect(links).toHaveText(names.slice(0, 50));
   await expect(links.nth(0).locator("img")).toBeVisible();
   await expect(links.nth(1).locator("img")).toHaveCount(0);
   await expect(links.nth(1).locator("svg")).toBeVisible();
+  // Long enough for the next page to be asked for, if it were.
+  await page.waitForTimeout(300);
+  expect([...offsets]).toEqual([0]);
+
+  await links.last().scrollIntoViewIfNeeded();
+  await expect(library(page).getByRole("status")).toHaveText("Loading more playlists");
+  await expect(library(page).locator(".animate-pulse").first()).toBeVisible();
+  second.resolve();
+  await expect(links).toHaveText(names.slice(0, 100));
+
+  await links.last().scrollIntoViewIfNeeded();
+  await expect(links).toHaveText(names);
+  await expect(library(page).getByRole("status")).toHaveCount(0);
+  expect([...offsets]).toEqual([0, 50, 100]);
+});
+
+test("the whole library can be reached with the keyboard, even after a failure", async ({
+  page
+}) => {
+  const all = playlists(51);
+  await servePages(page, PLAYLISTS_URL, all);
+  await page.goto("/");
+  const links = library(page).getByRole("link");
+  await expect(links).toHaveCount(50);
+  await failRequest(page, "GET", PLAYLISTS_URL);
+
+  await links.first().focus();
+  for (let i = 1; i < 50; i++) await page.keyboard.press("Tab");
+  await expect(links.nth(49)).toBeFocused();
+  await expect(library(page)).toContainText("More playlists could not be loaded.");
+  await expect(links).toHaveCount(50);
+
+  await servePages(page, PLAYLISTS_URL, all);
+  await page.keyboard.press("Tab");
+  await expect(library(page).getByRole("button", { name: "Try again" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(links).toHaveCount(51);
+  await page.keyboard.press("Tab");
+  await expect(links.last()).toBeFocused();
+});
+
+test("a playlist beyond the first page of the library can be opened by its URL", async ({
+  page
+}) => {
+  const offsets = await servePages(page, PLAYLISTS_URL, playlists(201));
+
+  await page.goto("/playlists/p120");
+
+  await expect(page.getByRole("heading", { level: 1, name: "Playlist 81" })).toBeVisible();
+  await expect(playlist(page, "Playlist 81")).toHaveAttribute("aria-current", "page");
+  expect([...offsets]).toEqual([0, 50, 100]);
+});
+
+test("a playlist is not found once the whole library has loaded without it", async ({ page }) => {
+  const last = Promise.withResolvers<void>();
+  const offsets = await servePages(page, PLAYLISTS_URL, playlists(101), (offset) =>
+    offset === 100 ? last.promise : undefined
+  );
+
+  await page.goto("/playlists/unknown");
+
+  await expect.poll(() => [...offsets]).toEqual([0, 50, 100]);
+  await expect(page.getByRole("main")).toContainText("Loading the playlist");
+  last.resolve();
+  await expect(page.getByRole("heading", { name: "Playlist not found" })).toBeVisible();
 });
 
 for (const colorScheme of ["light", "dark"] as const) {

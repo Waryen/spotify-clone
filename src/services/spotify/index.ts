@@ -8,7 +8,6 @@ export {
   getPlaylistTracks,
   type NewPlaylist,
   removeTracks,
-  type SearchPage,
   searchTracks
 } from "./endpoints";
 export { SessionExpiredError, SpotifyError } from "./errors";

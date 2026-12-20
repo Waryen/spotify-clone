@@ -38,7 +38,8 @@ expose a public API that other layers must go through.
 - The Spotify API is accessed through a single typed client; the rest of the app works with
   domain models, never raw API responses.
 - An expired token is refreshed once and the request retried; if that fails, the user logs in again.
-- Lists are fetched in full, except search, which loads progressively as the user scrolls.
+- Every list of items is paginated: features fetch one page at a time and load the next one as the
+  user scrolls. No feature fetches a list in full before showing it.
 
 ## Design system
 

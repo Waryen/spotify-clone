@@ -1,7 +1,7 @@
 import { type Page, type Route, test as base } from "@playwright/test";
 import { getResponse } from "msw";
 
-import { createError, createToken } from "../src/testing/fixtures";
+import { createError, createPage, createToken } from "../src/testing/fixtures";
 import { handlers } from "../src/testing/handlers";
 
 export const ACCESS_TOKEN = "e2e-access-token";
@@ -77,6 +77,32 @@ export const allowRefresh = (page: Page) =>
   page.route(TOKEN_URL, (route) =>
     route.fulfill({ json: createToken({ access_token: NEW_TOKEN }) })
   );
+
+/**
+ * Answers with the page of a list that each request asks for. Returns the distinct offsets
+ * asked for: in development, strict mode asks for the first tracks twice. `hold`
+ * delays the answer to some of them.
+ */
+export const servePages = async (
+  page: Page,
+  url: RegExp,
+  all: unknown[],
+  hold: (offset: number) => Promise<void> | undefined = () => undefined
+) => {
+  const offsets = new Set<number>();
+  await page.route(url, async (route) => {
+    const { searchParams } = new URL(route.request().url());
+    const offset = Number(searchParams.get("offset"));
+    const end = offset + Number(searchParams.get("limit"));
+    offsets.add(offset);
+    await hold(offset);
+    await route
+      .fulfill({ json: createPage(all.slice(offset, end), end < all.length ? "next" : null) })
+      // The app may have given up on this request.
+      .catch(() => {});
+  });
+  return offsets;
+};
 
 /** Makes one kind of request fail, e.g. to check that an optimistic update is rolled back. */
 export const failRequest = (page: Page, method: string, url: string | RegExp, status = 500) =>

@@ -1,39 +1,41 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 
 import {
-  idleRequest,
-  RequestState,
-  setRequestError,
-  setRequestPending,
-  setRequestSuccess
+  addPage,
+  emptyList,
+  type PaginatedState,
+  setPagePending,
+  setRequestError
 } from "@/store/toolkit";
 import type { Track } from "@/types/models";
+import type { ListPage } from "@/types/pagination";
 
-/** The tracks of the open playlist. */
-export interface PlaylistTracksState extends RequestState {
+/** The tracks of the open playlist, in its order. */
+export interface PlaylistTracksState extends PaginatedState<Track> {
   playlistId?: string;
-  /** In the order of the playlist. */
-  items: Track[];
   /** Spotify refused to give the tracks, so trying again is of no use. */
   isDenied: boolean;
 }
 
-const initialState: PlaylistTracksState = { ...idleRequest, items: [], isDenied: false };
+const initialState: PlaylistTracksState = { ...emptyList, isDenied: false };
 
 const tracksSlice = createSlice({
   name: "playlistTracks",
   initialState,
   reducers: {
-    loadPlaylistTracks: (state, action: PayloadAction<string>) => {
-      setRequestPending(state);
-      state.playlistId = action.payload;
-      state.items = [];
-      state.isDenied = false;
+    /** Opens a playlist and loads its first page. */
+    loadPlaylistTracks: (_, action: PayloadAction<string>) => {
+      const state = { ...initialState, playlistId: action.payload };
+      setPagePending(state);
+      return state;
+    },
+    /** Loads the next page of the open playlist, or the one that failed. */
+    loadMorePlaylistTracks: (state) => {
+      setPagePending(state);
     },
     closePlaylistTracks: () => initialState,
-    playlistTracksLoaded: (state, action: PayloadAction<Track[]>) => {
-      setRequestSuccess(state);
-      state.items = action.payload;
+    playlistTracksLoaded: (state, action: PayloadAction<ListPage<Track>>) => {
+      addPage(state, action.payload);
     },
     playlistTracksFailed: (
       state,
@@ -47,6 +49,7 @@ const tracksSlice = createSlice({
 
 export const {
   loadPlaylistTracks,
+  loadMorePlaylistTracks,
   closePlaylistTracks,
   playlistTracksLoaded,
   playlistTracksFailed
