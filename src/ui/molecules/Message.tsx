@@ -7,7 +7,7 @@ export type MessageProps = Pick<ComponentProps<"div">, "role"> & {
   action?: ReactNode;
 };
 
-/** Takes the place of a page that cannot be shown. */
+/** Takes the place of a page that has nothing to show, or cannot be shown. */
 export const Message = ({ title, description, action, role }: MessageProps) => (
   <div role={role} className="flex flex-col items-center gap-4 py-16 text-center">
     <h1>{title}</h1>

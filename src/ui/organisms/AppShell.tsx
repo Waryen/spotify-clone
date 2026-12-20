@@ -11,7 +11,8 @@ export type AppShellProps = {
 
 /**
  * The frame of every page: a top bar, a sidebar and the main area, which scroll separately. On
- * small screens they are stacked and the page scrolls.
+ * small screens they are stacked and the page scrolls, with a sidebar short enough to leave the main
+ * area in view.
  */
 export const AppShell = ({
   brand,
@@ -35,7 +36,7 @@ export const AppShell = ({
       <div className="flex min-h-0 flex-1 flex-col gap-2 md:flex-row">
         <aside
           aria-labelledby={sidebarTitleId}
-          className="shrink-0 overflow-y-auto rounded-lg border border-border bg-surface p-4 md:w-72"
+          className="flex max-h-72 shrink-0 flex-col gap-4 overflow-y-auto rounded-lg border border-border bg-surface p-4 md:max-h-none md:w-72"
         >
           <h2 id={sidebarTitleId} className="font-bold">
             {sidebarTitle}

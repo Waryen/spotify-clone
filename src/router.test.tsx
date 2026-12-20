@@ -1,8 +1,10 @@
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Provider } from "react-redux";
 
 import { createAppRouter } from "./router";
+import { setupStore } from "./store/store";
 import { renderWithProviders } from "./testing/renderWithProviders";
 
 const renderAt = async (url: string) => {
@@ -89,7 +91,11 @@ describe("the error page", () => {
     };
     router.routesById["/"].update({ component: Page });
 
-    render(<RouterProvider router={router} />);
+    render(
+      <Provider store={setupStore(undefined, history)}>
+        <RouterProvider router={router} />
+      </Provider>
+    );
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Something went wrong");

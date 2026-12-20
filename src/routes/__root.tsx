@@ -5,6 +5,8 @@ import { z } from "zod";
 
 import { AppShell, Button, SearchField } from "@/ui";
 
+import { Library } from "./-Library";
+
 /** The search every page has. An empty one means no search. */
 const searchSchema = z.object({
   q: z
@@ -47,6 +49,7 @@ const RootLayout = () => {
         }
         search={<SearchField label="Search for tracks" value={q} onSearch={search} />}
         sidebarTitle="Your Library"
+        sidebar={<Library />}
       >
         <Outlet />
       </AppShell>

@@ -13,6 +13,8 @@ import {
 const LOGIN_URL = /^https:\/\/accounts\.spotify\.com\/authorize\?/;
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1, name: "Spotify Clone" });
+/** The app loads the user, then the playlists. */
+const playlists = (page: Page) => page.getByRole("navigation", { name: "Playlists" });
 const storedToken = (page: Page) => page.evaluate(() => localStorage.getItem("access_token"));
 
 test("a token Spotify rejects is refreshed and the request retried", async ({ page }) => {
@@ -22,7 +24,8 @@ test("a token Spotify rejects is refreshed and the request retried", async ({ pa
   await page.goto("/");
 
   await expect(heading(page)).toBeVisible();
-  expect(tokens).toEqual([`Bearer ${ACCESS_TOKEN}`, `Bearer ${NEW_TOKEN}`]);
+  await expect(playlists(page)).toBeVisible();
+  expect(tokens).toEqual([ACCESS_TOKEN, NEW_TOKEN, NEW_TOKEN].map((token) => `Bearer ${token}`));
   expect(await storedToken(page)).toBe(NEW_TOKEN);
 });
 
@@ -34,7 +37,8 @@ test("a saved token that has expired is refreshed before it is used", async ({ p
   await page.goto("/");
 
   await expect(heading(page)).toBeVisible();
-  expect(tokens).toEqual([`Bearer ${NEW_TOKEN}`]);
+  await expect(playlists(page)).toBeVisible();
+  expect(tokens).toEqual([NEW_TOKEN, NEW_TOKEN].map((token) => `Bearer ${token}`));
 });
 
 test("the user logs in again when the token cannot be refreshed", async ({ page }) => {

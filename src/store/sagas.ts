@@ -2,7 +2,8 @@ import type { RouterHistory } from "@tanstack/react-router";
 import { all } from "redux-saga/effects";
 
 import { authSaga } from "@/containers/auth";
+import { playlistsSaga } from "@/containers/playlists";
 
 export default function* rootSaga(history: RouterHistory) {
-  yield all([authSaga(history)]);
+  yield all([authSaga(history), playlistsSaga()]);
 }

@@ -23,7 +23,8 @@ const callSpotify = (page: Page, method: string, token: string) =>
 
 test("an expired token is rejected on every API call until it is refreshed", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  // The app has made all its own calls.
+  await expect(page.getByRole("navigation", { name: "Playlists" })).toBeVisible();
   const tokens = await expireToken(page);
   await allowRefresh(page);
 
