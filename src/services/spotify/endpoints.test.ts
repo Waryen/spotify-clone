@@ -281,4 +281,10 @@ describe("searchTracks", () => {
     await expect(searchTracks("a", 980)).resolves.toMatchObject({ nextCursor: 990 });
     await expect(searchTracks("a", 990)).resolves.toMatchObject({ nextCursor: undefined });
   });
+
+  it("can be cancelled", async () => {
+    mockSpotify(() => ({ data: { tracks: { items: [], next: null } } }));
+
+    await expect(searchTracks("a", 0, AbortSignal.abort())).rejects.toThrow("canceled");
+  });
 });

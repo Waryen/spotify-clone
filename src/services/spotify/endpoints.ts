@@ -90,10 +90,15 @@ export const removeTracks = async (playlistId: string, uris: string[]): Promise<
   });
 };
 
-export const searchTracks = async (query: string, cursor = 0): Promise<ListPage<Track>> => {
+export const searchTracks = async (
+  query: string,
+  cursor = 0,
+  signal?: AbortSignal
+): Promise<ListPage<Track>> => {
   const { tracks } = await request<{ tracks: Page<TrackResponse> }>({
     url: "/search",
-    params: { q: query, type: "track", limit: SEARCH_LIMIT, offset: cursor }
+    params: { q: query, type: "track", limit: SEARCH_LIMIT, offset: cursor },
+    signal
   });
   const next = cursor + SEARCH_LIMIT;
   const hasNext = tracks.next !== null && next + SEARCH_LIMIT <= SEARCH_MAX_RESULTS;
