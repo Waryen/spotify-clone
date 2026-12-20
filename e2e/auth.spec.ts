@@ -66,7 +66,7 @@ test("the user returns to the page they wanted after logging in", async ({ page 
 
   await page.goto("/playlists/p1?sort=title");
 
-  await expect(page.getByRole("heading", { level: 1, name: "Playlist" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Mix" })).toBeVisible();
   await expect(page).toHaveURL("/playlists/p1?sort=title");
   expect(await storedToken(page)).toBe(NEW_TOKEN);
 });

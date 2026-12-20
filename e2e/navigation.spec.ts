@@ -21,7 +21,7 @@ test("a playlist URL is restored by a reload", async ({ page }) => {
   await page.goto(PLAYLIST_URL);
   await page.reload();
 
-  await expect(page.getByRole("heading", { level: 1, name: "Playlist" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Mix" })).toBeVisible();
   await expect(page.getByRole("searchbox")).toHaveValue("ada");
   await expect(page).toHaveURL(PLAYLIST_URL);
 });
@@ -45,7 +45,7 @@ test("searches are steps of the browser history", async ({ page }) => {
 test("invalid search params are ignored", async ({ page }) => {
   await page.goto("/playlists/p1?sort=mood&order=up");
 
-  await expect(page.getByRole("heading", { level: 1, name: "Playlist" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Mix" })).toBeVisible();
   await expect(page).toHaveURL("/playlists/p1");
 });
 
@@ -69,7 +69,7 @@ test("a new page starts at the top, and going back restores the scroll position"
   await page.goto("/playlists/p1");
   const main = page.getByRole("main");
   const scrollTop = () => main.evaluate((element) => element.scrollTop);
-  await expect(page.getByRole("heading", { level: 1, name: "Playlist" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Mix" })).toBeVisible();
   await main.evaluate((element) => element.scrollTo(0, 20));
   expect(await scrollTop()).toBe(20);
 

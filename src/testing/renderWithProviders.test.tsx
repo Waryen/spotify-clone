@@ -41,6 +41,6 @@ describe("renderWithProviders", () => {
   it("renders the page of the URL when no component is given", async () => {
     renderWithProviders(undefined, { url: "/playlists/p1" });
 
-    expect(await screen.findByRole("heading", { level: 1, name: "Playlist" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Mix" })).toBeInTheDocument();
   });
 });

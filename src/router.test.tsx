@@ -45,7 +45,9 @@ describe("search params", () => {
   ])("ignores the invalid, empty and default values of %s", async (url, cleanUrl) => {
     const { history } = await renderAt(url);
 
-    expect(screen.getByRole("heading", { level: 1 })).not.toHaveTextContent(/wrong|not found/i);
+    expect(await screen.findByRole("heading", { level: 1 })).not.toHaveTextContent(
+      /wrong|not found/i
+    );
     await vi.waitFor(() => expect(history.location.href).toBe(cleanUrl));
   });
 });
