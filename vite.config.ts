@@ -29,6 +29,13 @@ export default defineConfig({
     globals: true,
     setupFiles: "./src/setupTests.ts",
     // Playwright runs the end-to-end tests (npm run e2e).
-    exclude: [...configDefaults.exclude, "e2e/**"]
+    exclude: [...configDefaults.exclude, "e2e/**"],
+    coverage: {
+      provider: "v8",
+      // Also list the files that no test loads.
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/**/*.test.{ts,tsx}", "src/testing/**", "src/setupTests.ts", "src/*.gen.ts"],
+      reporter: ["text", "html"]
+    }
   }
 });

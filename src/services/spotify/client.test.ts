@@ -1,8 +1,10 @@
-import { AxiosError } from "axios";
+import { http, HttpResponse } from "msw";
+
+import { mockSpotify } from "@/testing/mockSpotify";
+import { server } from "@/testing/server";
 
 import { connectSession, request } from "./client";
 import { SessionExpiredError, SpotifyError } from "./errors";
-import { mockSpotify } from "./testUtils";
 
 const unauthorized = {
   status: 401,
@@ -122,9 +124,7 @@ describe("request", () => {
   });
 
   it("reports network errors", async () => {
-    mockSpotify(() => {
-      throw new AxiosError("Network Error");
-    });
+    server.use(http.get("https://api.spotify.com/v1/me", () => HttpResponse.error()));
 
     const error = await request({ url: "/me" }).catch((e: unknown) => e);
 

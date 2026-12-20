@@ -3,23 +3,17 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { createAppRouter } from "./router";
+import { renderWithProviders } from "./testing/renderWithProviders";
 
 const renderAt = async (url: string) => {
-  const history = createMemoryHistory({ initialEntries: [url] });
-  const router = createAppRouter(history);
-  render(<RouterProvider router={router} />);
+  const view = renderWithProviders(undefined, { url });
   await screen.findByRole("main");
-  return { router, history };
+  return view;
 };
 
 /** The validated search params the current page receives. */
 const searchOf = (router: ReturnType<typeof createAppRouter>) =>
   router.state.matches.at(-1)?.search;
-
-beforeEach(() => {
-  // jsdom cannot scroll.
-  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
-});
 
 afterEach(() => {
   vi.restoreAllMocks();

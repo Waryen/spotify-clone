@@ -1,18 +1,14 @@
-import { render, screen } from "@testing-library/react";
-import { Provider } from "react-redux";
+import { screen } from "@testing-library/react";
 
-import { mockSpotify } from "@/services/spotify/testUtils";
-import { setupStore } from "@/store/store";
+import { renderWithProviders } from "@/testing/renderWithProviders";
 
 import { AuthProvider } from ".";
 
 const renderApp = () =>
-  render(
-    <Provider store={setupStore()}>
-      <AuthProvider>
-        <p>The app</p>
-      </AuthProvider>
-    </Provider>
+  renderWithProviders(
+    <AuthProvider>
+      <p>The app</p>
+    </AuthProvider>
   );
 
 afterEach(() => {
@@ -25,7 +21,6 @@ describe("AuthProvider", () => {
     localStorage.setItem("access_token", "token");
     localStorage.setItem("refresh_token", "refresh");
     localStorage.setItem("expires_at", String(Date.now() / 1000 + 3600));
-    mockSpotify(() => ({ data: { id: "user-1", display_name: "Ada" } }));
 
     renderApp();
 

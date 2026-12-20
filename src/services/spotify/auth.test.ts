@@ -1,5 +1,6 @@
+import { mockSpotify } from "@/testing/mockSpotify";
+
 import { createLoginRequest, exchangeCode, refreshToken, SpotifyError } from ".";
-import { mockSpotify } from "./testUtils";
 
 const TOKEN_URL = "https://accounts.spotify.com/api/token";
 const NOW = 1_000_000;

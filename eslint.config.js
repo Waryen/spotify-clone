@@ -40,7 +40,7 @@ export default defineConfig(
     // The layers of docs/ARCHITECTURE.md: dependencies only flow downward.
     files: ["src/**/*.{ts,tsx}"],
     // Tests may set up whatever they need.
-    ignores: ["src/**/*.test.{ts,tsx}"],
+    ignores: ["src/**/*.test.{ts,tsx}", "src/setupTests.ts"],
     plugins: { boundaries },
     settings: {
       "import/resolver": { typescript: true },
@@ -50,7 +50,8 @@ export default defineConfig(
         layer("services"),
         layer("ui"),
         layer("store"),
-        layer("types")
+        layer("types"),
+        layer("testing")
       ],
       // The entry point and the root component, which wire the layers together.
       "boundaries/files": [{ category: "app", pattern: "src/*" }]
@@ -85,7 +86,15 @@ export default defineConfig(
               ]
             },
             { from: { element: { type: "services" } }, allow: to("types") },
-            { from: { element: { type: "store" } }, allow: [to("types"), featureApi] }
+            { from: { element: { type: "store" } }, allow: [to("types"), featureApi] },
+            {
+              // Test helpers. Only tests may import them.
+              from: { element: { type: "testing" } },
+              allow: [
+                { to: { file: { categories: "app" } } },
+                to("services", "store", "types", "testing")
+              ]
+            }
           ]
         }
       ]

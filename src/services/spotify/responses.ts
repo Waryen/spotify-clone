@@ -1,5 +1,6 @@
 /**
- * The parts of Spotify's responses the app uses. They never leave this folder.
+ * The parts of Spotify's responses the app uses. Only the test fixtures use them
+ * outside this folder.
  * See https://developer.spotify.com/documentation/web-api
  */
 

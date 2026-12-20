@@ -97,6 +97,7 @@ The page will reload if you make edits.
 | ---------------------- | ----------------------------------------------- |
 | `npm test`             | Run the unit tests with Vitest, in watch mode   |
 | `npm run test:run`     | Run the unit tests once                         |
+| `npm run coverage`     | Run the unit tests once and report the coverage |
 | `npm run e2e`          | Run the end-to-end tests with Playwright        |
 | `npm run lint`         | Lint the code with ESLint                       |
 | `npm run typecheck`    | Check the types with TypeScript                 |

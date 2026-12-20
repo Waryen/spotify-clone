@@ -1,8 +1,9 @@
 import { END } from "redux-saga";
 
 import { getCurrentUser } from "@/services/spotify";
-import { MockRequest, mockSpotify } from "@/services/spotify/testUtils";
 import { AppStore, setupStore } from "@/store/store";
+import { USER } from "@/testing/fixtures";
+import { MockRequest, mockSpotify } from "@/testing/mockSpotify";
 import { RequestStatus } from "@/types/requests";
 
 import { redirectTo } from "./redirect";
@@ -11,7 +12,6 @@ import { startSession } from "./slice";
 // jsdom cannot navigate.
 vi.mock("./redirect", () => ({ redirectTo: vi.fn() }));
 
-const USER = { id: "user-1", display_name: "Ada" };
 const TOKEN = { access_token: "new", refresh_token: "new-refresh", expires_in: 3600 };
 const unauthorized = { status: 401, data: { error: { status: 401, message: "Expired" } } };
 const refused = { status: 400, data: { error: "invalid_grant", error_description: "Revoked" } };

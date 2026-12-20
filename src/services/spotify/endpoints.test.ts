@@ -1,3 +1,6 @@
+import { createPlaylistResponse, createTrack } from "@/testing/fixtures";
+import { mockSpotify } from "@/testing/mockSpotify";
+
 import {
   addTracks,
   connectSession,
@@ -8,24 +11,16 @@ import {
   removeTracks,
   searchTracks
 } from ".";
-import { mockSpotify } from "./testUtils";
 
 const API = "https://api.spotify.com/v1";
 
-const playlistResponse = {
+const playlistResponse = createPlaylistResponse({
   id: "p1",
   name: "Mix",
   description: "My mix",
-  collaborative: false,
-  external_urls: { spotify: "https://open.spotify.com/playlist/p1" },
-  images: [
-    { url: "large.jpg", height: 640, width: 640 },
-    { url: "small.jpg", height: 60, width: 60 }
-  ],
-  owner: { id: "user-1", display_name: "Ada" },
-  items: { href: "", total: 12 },
-  snapshot_id: "s1"
-};
+  images: [{ url: "large.jpg" }, { url: "small.jpg" }],
+  items: { total: 12 }
+});
 const playlist = {
   id: "p1",
   name: "Mix",
@@ -37,16 +32,12 @@ const playlist = {
   trackCount: 12
 };
 
-const trackResponse = (id: string) => ({
-  type: "track",
-  id,
-  uri: `spotify:track:${id}`,
-  name: `Track ${id}`,
-  duration_ms: 1000,
-  external_urls: { spotify: `https://open.spotify.com/track/${id}` },
-  artists: [{ name: "Ada" }, { name: "Grace" }],
-  album: { name: "Album", images: [{ url: "cover.jpg", height: 640, width: 640 }] }
-});
+const trackResponse = (id: string) =>
+  createTrack({
+    id,
+    duration_ms: 1000,
+    album: { name: "Album", images: [{ url: "cover.jpg" }] }
+  });
 const track = (id: string) => ({
   id,
   uri: `spotify:track:${id}`,
