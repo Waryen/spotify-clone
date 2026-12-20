@@ -64,6 +64,6 @@
   }
 
   h1 {
-    @apply text-2xl font-bold;
+    @apply text-2xl font-bold wrap-anywhere;
   }
 }
