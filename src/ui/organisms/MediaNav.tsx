@@ -22,14 +22,14 @@ export const MediaNav = ({ label, children }: MediaNavProps) => (
 );
 
 export type MediaNavSkeletonProps = {
-  /** Read by screen readers. */
-  label: string;
+  /** Read by screen readers. Without it, something else tells them about the loading. */
+  label?: string;
 };
 
 /** Takes the place of a `MediaNav` while its links are loading. */
 export const MediaNavSkeleton = ({ label }: MediaNavSkeletonProps) => (
-  <div role="status" className="flex flex-col gap-1">
-    <span className="sr-only">{label}</span>
+  <div role={label && "status"} className="flex flex-col gap-1">
+    {label && <span className="sr-only">{label}</span>}
     {Array.from({ length: SKELETONS }, (_, index) => (
       <div key={index} className="flex items-center gap-3 p-2">
         <Skeleton className="size-12 shrink-0 rounded-sm" />

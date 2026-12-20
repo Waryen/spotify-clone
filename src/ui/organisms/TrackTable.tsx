@@ -81,14 +81,14 @@ export const TrackTable = <T extends TrackRow>({ label, tracks, action }: TrackT
 );
 
 export type TrackTableSkeletonProps = {
-  /** Read by screen readers. */
-  label: string;
+  /** Read by screen readers. Without it, something else tells them about the loading. */
+  label?: string;
 };
 
 /** Takes the place of a `TrackTable` while its tracks are loading. */
 export const TrackTableSkeleton = ({ label }: TrackTableSkeletonProps) => (
-  <div role="status" className="flex flex-col">
-    <span className="sr-only">{label}</span>
+  <div role={label && "status"} className="flex flex-col">
+    {label && <span className="sr-only">{label}</span>}
     {Array.from({ length: SKELETONS }, (_, index) => (
       <div key={index} className="flex items-center gap-3 p-2">
         <Skeleton className="size-10 shrink-0 rounded-sm" />

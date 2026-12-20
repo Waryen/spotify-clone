@@ -3,6 +3,7 @@ export { Cover, type CoverProps } from "./atoms/Cover";
 export { Input, type InputProps } from "./atoms/Input";
 export { Skeleton, type SkeletonProps } from "./atoms/Skeleton";
 export { Stack, type StackProps } from "./atoms/Stack";
+export { InfiniteScroll, type InfiniteScrollProps } from "./molecules/InfiniteScroll";
 export { MediaLink, type MediaLinkProps } from "./molecules/MediaLink";
 export { Message, type MessageProps } from "./molecules/Message";
 export { Notice, type NoticeProps } from "./molecules/Notice";
