@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 
 import tailwindcss from "@tailwindcss/vite";
+import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { configDefaults, defineConfig } from "vitest/config";
 
@@ -8,7 +9,17 @@ import { configDefaults, defineConfig } from "vitest/config";
 const server = { host: "127.0.0.1", port: 3000, strictPort: true };
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    // Generates src/routeTree.gen.ts from src/routes. It must come before the React plugin.
+    tanstackRouter({
+      target: "react",
+      autoCodeSplitting: true,
+      quoteStyle: "double",
+      semicolons: true
+    }),
+    react(),
+    tailwindcss()
+  ],
   // The same alias as `paths` in tsconfig.json.
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   server,

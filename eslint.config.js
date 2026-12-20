@@ -92,6 +92,20 @@ export default defineConfig(
     }
   },
   {
+    files: ["src/routes/**/*.{ts,tsx}"],
+    rules: {
+      // Route files export a route: the router plugin refreshes its components itself.
+      "react-refresh/only-export-components": "off",
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "Property[key.name='loader']",
+          message: "Routes do not fetch data: it belongs to the features (docs/ARCHITECTURE.md)."
+        }
+      ]
+    }
+  },
+  {
     // Playwright tests are not React code: its fixtures call `use`, which is not the React hook.
     files: ["e2e/**/*.ts", "playwright.config.ts"],
     languageOptions: {
