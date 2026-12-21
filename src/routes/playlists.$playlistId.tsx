@@ -12,6 +12,7 @@ import {
   useDetailsEditing,
   usePlaylist,
   usePlaylistTracks,
+  useTrackMoves,
   useTrackRemovals
 } from "@/containers/playlists";
 import type { Playlist, Track } from "@/types/models";
@@ -45,6 +46,7 @@ const PlaylistTracks = ({ playlist }: { playlist: Playlist }) => {
   );
   const user = useUser();
   const { canRemove, remove } = useTrackRemovals(playlist, user?.id);
+  const { canMove, isBusy, move } = useTrackMoves(playlist, user?.id);
   const { sort, order } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
 
@@ -149,6 +151,8 @@ const PlaylistTracks = ({ playlist }: { playlist: Playlist }) => {
           disabledReason: "The tracks can be sorted once they have all loaded.",
           onSort
         }}
+        // Only in the playlist's own order, among the tracks loaded so far.
+        reordering={canMove && !sort ? { onMove: move, disabled: isBusy } : undefined}
       />
     </InfiniteScroll>
   );

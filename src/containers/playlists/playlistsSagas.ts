@@ -8,6 +8,8 @@ import {
   createPlaylist as requestPlaylist,
   getPlaylists,
   getPlaylistTracks,
+  moveItem,
+  type PlaylistTracksPage,
   removeTracks,
   SessionExpiredError,
   SpotifyError,
@@ -25,9 +27,13 @@ import type { Playlist, Track } from "@/types/models";
 import { RequestStatus } from "@/types/requests";
 
 import {
+  selectFirstMoveKey,
   selectHasEarlierEdit,
   selectIsAdding,
+  selectIsChanging,
   selectIsFetchingFrom,
+  selectIsMovePending,
+  selectIsMovingIn,
   selectIsRemovingFrom,
   selectPlaylist,
   selectPlaylistsList,
@@ -44,6 +50,7 @@ import {
   editPlaylistDetails,
   editStarted,
   loadPlaylists,
+  moveTrackInPlaylist,
   type PendingDetailsEdit,
   playlistsFailed,
   playlistsLoaded,
@@ -58,9 +65,15 @@ import {
   playlistTracksFetching,
   playlistTracksLoaded,
   type PlaylistTracksState,
+  positionOf,
+  snapshotChanged,
   trackAdditionConfirmed,
   trackAdditionFailed,
   trackAdditionStarted,
+  type TrackMove,
+  trackMoveConfirmed,
+  trackMovesFailed,
+  trackMoveStarted,
   type TrackRemoval,
   trackRemovalConfirmed,
   trackRemovalFailed,
@@ -150,16 +163,6 @@ function* tracksErrorSaga(error: unknown): SagaIterator<void> {
 }
 
 /**
- * Waits until Spotify has answered every removal from the playlist: until then, where its pages
- * start is not known.
- */
-function* settleRemovalsSaga(playlistId: string): SagaIterator<void> {
-  while (yield select(selectIsRemovingFrom, playlistId)) {
-    yield take([trackRemovalConfirmed.type, trackRemovalFailed.type]);
-  }
-}
-
-/**
  * Waits until the page of the playlist on its way has arrived: Spotify may serve it before or after
  * a removal, which moves its offsets.
  */
@@ -175,6 +178,16 @@ function* settlePageSaga(playlistId: string): SagaIterator<void> {
   }
 }
 
+/**
+ * Waits until Spotify has answered every move in the playlist: they are sent by position, which a
+ * removal, or tracks loaded again from the start, would not take into account.
+ */
+function* settleMovesSaga(playlistId: string): SagaIterator<void> {
+  while (yield select(selectIsMovingIn, playlistId)) {
+    yield take([trackMoveConfirmed.type, trackMovesFailed.type]);
+  }
+}
+
 /** Waits until Spotify has answered an addition of the track to the playlist. */
 function* settleAdditionSaga(playlistId: string, uri: string): SagaIterator<void> {
   while (yield select(selectIsAdding, playlistId, uri)) {
@@ -182,14 +195,27 @@ function* settleAdditionSaga(playlistId: string, uri: string): SagaIterator<void
   }
 }
 
-/** A page is asked for only once no removal can move its offsets. */
+/**
+ * A page is asked for only once no removal can move its offsets, and no move can change the order
+ * of tracks loaded again from the start. It says so at once, before a removal can start.
+ */
 function* beforeTracksFetchSaga(playlistId: string): SagaIterator<void> {
-  yield call(settleRemovalsSaga, playlistId);
+  while (
+    (yield select(selectIsRemovingFrom, playlistId)) ||
+    (yield select(selectIsMovingIn, playlistId))
+  ) {
+    yield take([
+      trackRemovalConfirmed.type,
+      trackRemovalFailed.type,
+      trackMoveConfirmed.type,
+      trackMovesFailed.type
+    ]);
+  }
   yield put(playlistTracksFetching());
 }
 
 function* loadTracksPageSaga(playlistId: string): SagaIterator<void> {
-  yield call(loadPage<Track>, {
+  yield call(loadPage<Track, PlaylistTracksPage>, {
     beforeFetch: () => beforeTracksFetchSaga(playlistId),
     selectList: selectTracksList,
     fetchPage: (cursor, signal) => getPlaylistTracks(playlistId, cursor, signal),
@@ -234,7 +260,12 @@ function* addTrackSaga({ payload }: ReturnType<typeof addTrackToPlaylist>): Saga
   const name = playlist?.name ?? "the playlist";
   yield call(optimisticUpdate<void>, {
     apply: trackAdditionStarted(payload),
-    request: () => addTracks(payload.playlistId, [payload.track.uri]),
+    request: function* () {
+      // The snapshot it returns must come after theirs.
+      yield call(settleMovesSaga, payload.playlistId);
+      const snapshotId: string = yield call(addTracks, payload.playlistId, [payload.track.uri]);
+      yield put(snapshotChanged({ playlistId: payload.playlistId, snapshotId }));
+    },
     commit: () => trackAdditionConfirmed(payload),
     rollback: trackAdditionFailed(payload),
     successMessage: `Added to ${name}`,
@@ -268,8 +299,11 @@ function* removeTrackSaga({
       // Spotify could remove the track before it adds it.
       yield call(settleAdditionSaga, playlistId, track.uri);
       yield call(settlePageSaga, playlistId);
+      // Their positions count the track.
+      yield call(settleMovesSaga, playlistId);
       const loaded: number = yield call(countLoadedSaga, playlistId, track.uri);
-      yield call(removeTracks, playlistId, [track.uri]);
+      const snapshotId: string = yield call(removeTracks, playlistId, [track.uri]);
+      yield put(snapshotChanged({ playlistId, snapshotId }));
       return loaded;
     },
     commit: (loaded) =>
@@ -280,6 +314,60 @@ function* removeTrackSaga({
   });
 }
 
+/**
+ * Moves a track at once, and sends the move to Spotify after the earlier ones in the playlist, as
+ * its positions count on them. A move that fails is taken back with those made after it.
+ */
+function* moveTrackSaga({
+  payload: { playlistId, from, to }
+}: ReturnType<typeof moveTrackInPlaylist>): SagaIterator<void> {
+  const list: PlaylistTracksState = yield select(selectTracksList);
+  // An addition or a removal changes the positions before Spotify confirms it.
+  const isChanging: boolean = yield select(selectIsChanging, playlistId);
+  const isInList = (index: number) => index >= 0 && index < list.items.length;
+  // Only a playlist of the library is shown.
+  const playlist: Playlist | undefined = yield select(selectPlaylist, playlistId);
+  if (!playlist || list.playlistId !== playlistId || isChanging || from === to) return;
+  if (!isInList(from) || !isInList(to)) return;
+  const target = positionOf(list.hidden, to);
+  const move: TrackMove = {
+    key: yield call(nanoid),
+    playlistId,
+    track: list.items[from],
+    from,
+    to,
+    rangeStart: positionOf(list.hidden, from),
+    insertBefore: to > from ? target + 1 : target,
+    isListed: true
+  };
+  yield put(trackMoveStarted(move));
+  try {
+    while (
+      (yield select(selectIsMovePending, move.key)) &&
+      (yield select(selectFirstMoveKey, playlistId)) !== move.key
+    ) {
+      yield take([trackMoveConfirmed.type, trackMovesFailed.type]);
+    }
+    // Taken back with an earlier move.
+    if (!(yield select(selectIsMovePending, move.key))) return;
+    // The version the earlier changes have left, if the playlist is still open.
+    const current: PlaylistTracksState = yield select(selectTracksList);
+    const snapshotId: string = yield call(moveItem, playlistId, {
+      rangeStart: move.rangeStart,
+      insertBefore: move.insertBefore,
+      snapshotId: current.playlistId === playlistId ? current.snapshotId : undefined
+    });
+    yield put(snapshotChanged({ playlistId, snapshotId }));
+    yield put(trackMoveConfirmed(move.key));
+  } catch (error) {
+    yield put(trackMovesFailed(move.key));
+    yield notifyError(
+      `Could not move “${move.track.name}” in ${playlist.name}`,
+      getErrorMessage(error)
+    );
+  }
+}
+
 export default function* playlistsSaga(history: RouterHistory): SagaIterator<void> {
   // One request at a time: React's strict mode runs effects twice.
   yield takeLeading(loadPlaylists.type, loadPlaylistsSaga);
@@ -288,6 +376,7 @@ export default function* playlistsSaga(history: RouterHistory): SagaIterator<voi
   yield takeEvery(editPlaylistDetails.type, editDetailsSaga);
   yield takeEvery(addTrackToPlaylist.type, addTrackSaga);
   yield takeEvery(removeTrackFromPlaylist.type, removeTrackSaga);
+  yield takeEvery(moveTrackInPlaylist.type, moveTrackSaga);
   // Only the open playlist matters.
   yield takeLatest(
     [loadPlaylistTracks.type, loadWholePlaylistTracks.type, closePlaylistTracks.type],

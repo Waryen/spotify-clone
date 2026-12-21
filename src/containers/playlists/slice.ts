@@ -80,6 +80,16 @@ export const removeTrackFromPlaylist = createAction<Omit<TrackRemoval, "occurren
   "playlists/removeTrackFromPlaylist"
 );
 
+/** Moves a track of the open playlist. The saga turns it into the `trackMove…` actions. */
+export const moveTrackInPlaylist = createAction<TrackMoveRequest>("playlists/moveTrackInPlaylist");
+
+/** A move of the track at index `from` of the loaded tracks of a playlist to index `to`. */
+export interface TrackMoveRequest {
+  playlistId: string;
+  from: number;
+  to: number;
+}
+
 const playlistsSlice = createSlice({
   name: "playlists",
   initialState,

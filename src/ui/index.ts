@@ -10,6 +10,7 @@ export { Field, type FieldProps } from "./molecules/Field";
 export { Form, type FormProps } from "./molecules/Form";
 export { InfiniteScroll, type InfiniteScrollProps } from "./molecules/InfiniteScroll";
 export { MediaLink, type MediaLinkProps } from "./molecules/MediaLink";
+export { Menu, type MenuItem, type MenuProps } from "./molecules/Menu";
 export { Message, type MessageProps } from "./molecules/Message";
 export { Notice, type NoticeProps } from "./molecules/Notice";
 export { PageTitle, type PageTitleProps } from "./molecules/PageTitle";
@@ -35,6 +36,7 @@ export {
   type TrackRow,
   TrackTable,
   type TrackTableProps,
+  type TrackTableReordering,
   TrackTableSkeleton,
   type TrackTableSkeletonProps,
   type TrackTableSorting

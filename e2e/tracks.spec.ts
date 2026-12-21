@@ -39,14 +39,14 @@ for (const colorScheme of ["light", "dark"] as const) {
     const rows = main(page).getByRole("table", { name: "Tracks of Mix" }).getByRole("row");
     // Mix is mine, so each track can be removed from it.
     await expect(rows).toHaveText([
-      "#TitleArtistAlbumDurationRemove",
+      "#TitleArtistAlbumDurationRemoveMore options",
       "1First trackAda, GraceAlbum3:00Remove",
       "2Second trackGraceAlbum3:00Remove",
       "3Third trackAda, GraceAnother album3:00Remove"
     ]);
     await expect(rows.nth(1).locator("img")).toBeVisible();
     // The third track has no cover.
-    await expect(rows.nth(3).locator("svg")).toBeVisible();
+    await expect(rows.nth(3).getByRole("rowheader").locator("svg")).toBeVisible();
   });
 }
 
@@ -300,6 +300,6 @@ test("a local file is listed, with no cover, among the tracks", async ({ page })
 
   await expect(titles(page)).toHaveText(["Local song", "Spotify song"]);
   const rows = main(page).getByRole("table", { name: "Tracks of Mix" }).getByRole("row");
-  await expect(rows.nth(1).locator("svg")).toBeVisible();
+  await expect(rows.nth(1).getByRole("rowheader").locator("svg")).toBeVisible();
   await expect(rows.nth(1).locator("img")).toHaveCount(0);
 });

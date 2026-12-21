@@ -8,6 +8,7 @@ import type {
   Page,
   PlaylistItemResponse,
   PlaylistResponse,
+  SnapshotResponse,
   TrackResponse,
   UserResponse
 } from "./responses";
@@ -75,37 +76,93 @@ export const updatePlaylist = async (
   });
 };
 
+/** A page of the tracks of a playlist. */
+export interface PlaylistTracksPage extends ListPage<Track> {
+  /**
+   * The positions in the playlist of the items of the page that are left out, in order: a change
+   * made by position counts them.
+   */
+  hidden: number[];
+  /**
+   * The version of the items, given with the first page: the positions of a change are those of
+   * the tracks loaded, which the library may have known in an older version.
+   */
+  snapshotId?: string;
+}
+
 /** The tracks of a playlist, without its podcast episodes and unavailable items. */
 export const getPlaylistTracks = async (
   playlistId: string,
   cursor = 0,
   signal?: AbortSignal
-): Promise<ListPage<Track>> => {
-  const { items, nextCursor } = await fetchPage<PlaylistItemResponse>({
-    url: itemsUrl(playlistId),
-    limit: PLAYLIST_ITEMS_LIMIT,
-    cursor,
-    signal
+): Promise<PlaylistTracksPage> => {
+  const [{ items, nextCursor }, snapshot] = await Promise.all([
+    fetchPage<PlaylistItemResponse>({
+      url: itemsUrl(playlistId),
+      limit: PLAYLIST_ITEMS_LIMIT,
+      cursor,
+      signal
+    }),
+    // Only a move needs it: the tracks are shown without it.
+    cursor === 0
+      ? request<SnapshotResponse>({
+          url: playlistUrl(playlistId),
+          params: { fields: "snapshot_id" },
+          signal
+        }).catch(() => undefined)
+      : undefined
+  ]);
+  const tracks: Track[] = [];
+  const hidden: number[] = [];
+  items.forEach(({ item }, index) => {
+    if (item?.type === "track") tracks.push(toTrack(item));
+    else hidden.push(cursor + index);
   });
-  const tracks = items
-    .map(({ item }) => item)
-    .filter((item): item is TrackResponse => item?.type === "track")
-    .map(toTrack);
-  return { items: tracks, nextCursor };
+  return { items: tracks, nextCursor, hidden, snapshotId: snapshot?.snapshot_id };
 };
 
+// A change to the items of a playlist returns its new snapshot ID.
+
 /** Adds tracks, at most 100, at the end of a playlist. */
-export const addTracks = async (playlistId: string, uris: string[]): Promise<void> => {
-  await request({ method: "POST", url: itemsUrl(playlistId), data: { uris } });
+export const addTracks = async (playlistId: string, uris: string[]): Promise<string> => {
+  const { snapshot_id } = await request<SnapshotResponse>({
+    method: "POST",
+    url: itemsUrl(playlistId),
+    data: { uris }
+  });
+  return snapshot_id;
 };
 
 /** Removes every occurrence of tracks, at most 100, from a playlist. */
-export const removeTracks = async (playlistId: string, uris: string[]): Promise<void> => {
-  await request({
+export const removeTracks = async (playlistId: string, uris: string[]): Promise<string> => {
+  const { snapshot_id } = await request<SnapshotResponse>({
     method: "DELETE",
     url: itemsUrl(playlistId),
     data: { items: uris.map((uri) => ({ uri })) }
   });
+  return snapshot_id;
+};
+
+export interface ItemMove {
+  /** The position of the item to move. */
+  rangeStart: number;
+  /** The position of the item it goes before, as the playlist is before the move. */
+  insertBefore: number;
+  /** The snapshot the positions are in: changes made since by others are kept. */
+  snapshotId?: string;
+}
+
+/** Moves an item of a playlist to another position. */
+export const moveItem = async (
+  playlistId: string,
+  { rangeStart, insertBefore, snapshotId }: ItemMove
+): Promise<string> => {
+  const { snapshot_id } = await request<SnapshotResponse>({
+    method: "PUT",
+    url: itemsUrl(playlistId),
+    data: { range_start: rangeStart, insert_before: insertBefore, snapshot_id: snapshotId }
+  });
+  return snapshot_id;
 };
 
 export const searchTracks = async (

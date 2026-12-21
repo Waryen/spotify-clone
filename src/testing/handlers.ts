@@ -26,12 +26,18 @@ export const handlers = [
     const playlist = createPlaylistResponse({ id: "new-playlist", name, description });
     return HttpResponse.json(playlist, { status: 201 });
   }),
+  http.get<{ playlistId: string }>(`${API}/playlists/:playlistId`, ({ params }) =>
+    HttpResponse.json(createPlaylistResponse({ id: params.playlistId }))
+  ),
   http.put(`${API}/playlists/:playlistId`, () => new HttpResponse(null, { status: 200 })),
   http.get(`${API}/playlists/:playlistId/items`, () =>
     HttpResponse.json(createPage(TRACKS.map(createPlaylistItem)))
   ),
   http.post(`${API}/playlists/:playlistId/items`, () =>
     HttpResponse.json({ snapshot_id: "snapshot-2" }, { status: 201 })
+  ),
+  http.put(`${API}/playlists/:playlistId/items`, () =>
+    HttpResponse.json({ snapshot_id: "snapshot-2" })
   ),
   http.delete(`${API}/playlists/:playlistId/items`, () =>
     HttpResponse.json({ snapshot_id: "snapshot-2" })

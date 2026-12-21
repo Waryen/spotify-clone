@@ -13,6 +13,7 @@ export {
   createPlaylist,
   editPlaylistDetails,
   loadPlaylists,
+  moveTrackInPlaylist,
   default as playlistsReducer,
   removeTrackFromPlaylist
 } from "./slice";
@@ -38,5 +39,6 @@ export { usePlaylist } from "./usePlaylist";
 export { usePlaylists } from "./usePlaylists";
 export { usePlaylistTracks } from "./usePlaylistTracks";
 export { useTrackAdditions } from "./useTrackAdditions";
+export { useTrackMoves } from "./useTrackMoves";
 export { useTrackRemovals } from "./useTrackRemovals";
 export type { PlaylistDetails } from "@/services/spotify";

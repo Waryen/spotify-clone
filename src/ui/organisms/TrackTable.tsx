@@ -6,7 +6,9 @@ import {
 } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import {
+  type DragEvent,
   type FocusEvent,
+  type KeyboardEvent,
   memo,
   ReactNode,
   type Ref,
@@ -14,6 +16,7 @@ import {
   useCallback,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState
 } from "react";
@@ -21,6 +24,7 @@ import {
 import { Cover } from "../atoms/Cover";
 import { Skeleton } from "../atoms/Skeleton";
 import { cn } from "../cn";
+import { Menu } from "../molecules/Menu";
 
 const SKELETONS = 8;
 /** The height of a row with its cover, until it is measured. */
@@ -51,6 +55,18 @@ export type TrackTableProps<T extends TrackRow> = {
   action?: TrackAction<T>;
   /** Makes the headers of the columns sort the tracks. The table shows them in the order given. */
   sorting?: TrackTableSorting;
+  /**
+   * Lets the user move the tracks: by dragging a row, with Alt+↑ and Alt+↓ in a row, or with the
+   * menu of a row. Screen readers are told where a track goes.
+   */
+  reordering?: TrackTableReordering;
+};
+
+export type TrackTableReordering = {
+  /** Called when the track at index `from` is moved, to end up at index `to`. */
+  onMove: (from: number, to: number) => void;
+  /** The tracks cannot be moved for now. */
+  disabled?: boolean;
 };
 
 /** A column the tracks can be sorted by. */
@@ -79,6 +95,39 @@ const FOCUSABLE = "a[href], button, input, select, textarea, [tabindex]";
 /** Where the focus is in the table: a cell of a track's row. */
 type FocusPosition = { index: number; cell: number };
 
+/** Where a dragged track would be dropped: next to the row at `index`. */
+type DropTarget = { index: number; edge: "before" | "after" };
+
+/** What the menu of a row does. The same object for every row, so that they do not render again. */
+type RowMoves = {
+  disabled?: boolean;
+  /** Moves the track at `index` by `offset` rows, from the menu opened by `trigger`. */
+  moveBy: (index: number, offset: number, trigger: Element | null) => void;
+  /** Gives the focus to the moved track. Returns whether a track was moved. */
+  focusMoved: () => boolean;
+};
+
+const indexOfRow = (element: Element) => {
+  const row = element.closest("[data-index]");
+  return row ? Number(row.getAttribute("data-index")) : undefined;
+};
+
+/** Gives the focus to the control of a cell, if its row is in the DOM. Returns whether it is. */
+const focusCell = (body: HTMLElement, { index, cell }: FocusPosition) => {
+  const row = body.querySelector(`[data-index="${index}"]`);
+  if (!row) return false;
+  const element = row.children[cell];
+  const control = element?.matches(FOCUSABLE) ? element : element?.querySelector(FOCUSABLE);
+  if (control instanceof HTMLElement && control !== document.activeElement) control.focus();
+  return true;
+};
+
+/** The index of the cell that holds `element` in its row. */
+const cellOf = (element: Element | null) => {
+  const cell = element?.closest("td, th");
+  return cell?.parentElement ? [...cell.parentElement.children].indexOf(cell) : 0;
+};
+
 /** Formats a duration as `m:ss`. */
 const formatDuration = (durationMs: number) => {
   const seconds = Math.floor(durationMs / 1000);
@@ -89,22 +138,80 @@ type RowProps<T extends TrackRow> = {
   track: T;
   /** From 0, in the whole list. */
   index: number;
+  isLast: boolean;
   action?: TrackAction<T>;
+  moves?: RowMoves;
+  /** Where a dragged track would be dropped, if next to this row. */
+  dropEdge?: DropTarget["edge"];
   ref: Ref<HTMLTableRowElement>;
+};
+
+const RowMenu = ({
+  name,
+  index,
+  isLast,
+  moves
+}: {
+  name: string;
+  index: number;
+  isLast: boolean;
+  moves: RowMoves;
+}) => {
+  const trigger = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={trigger} className="flex justify-end">
+      <Menu
+        label={`More options for ${name}`}
+        items={[
+          {
+            label: "Move up",
+            icon: ArrowUp,
+            shortcut: "Alt+ArrowUp",
+            disabled: moves.disabled || index === 0,
+            onSelect: () => moves.moveBy(index, -1, trigger.current)
+          },
+          {
+            label: "Move down",
+            icon: ArrowDown,
+            shortcut: "Alt+ArrowDown",
+            disabled: moves.disabled || isLast,
+            onSelect: () => moves.moveBy(index, 1, trigger.current)
+          }
+        ]}
+        onClose={moves.focusMoved}
+      />
+    </div>
+  );
 };
 
 /**
  * One track. Memoized: when a page of tracks is added, or the user scrolls, those already shown keep
  * their props and do not render again.
  */
-const Row = memo(function Row<T extends TrackRow>({ track, index, action, ref }: RowProps<T>) {
+const Row = memo(function Row<T extends TrackRow>({
+  track,
+  index,
+  isLast,
+  action,
+  moves,
+  dropEdge,
+  ref
+}: RowProps<T>) {
+  const isDraggable = moves !== undefined && !moves.disabled;
   return (
     <tr
       ref={ref}
       data-index={index}
       // The header is the first row.
       aria-rowindex={index + 2}
-      className="transition-colors hover:bg-muted [&>*]:p-2"
+      draggable={isDraggable || undefined}
+      className={cn(
+        "transition-colors hover:bg-muted [&>*]:p-2",
+        isDraggable && "cursor-grab active:cursor-grabbing",
+        // On the cells: not every browser draws the shadow of a row.
+        dropEdge === "before" && "[&>*]:shadow-[inset_0_2px_0_var(--color-primary)]",
+        dropEdge === "after" && "[&>*]:shadow-[inset_0_-2px_0_var(--color-primary)]"
+      )}
     >
       <td className="text-center tabular-nums">{index + 1}</td>
       <th scope="row" className="font-semibold text-foreground">
@@ -117,6 +224,11 @@ const Row = memo(function Row<T extends TrackRow>({ track, index, action, ref }:
       <td className="truncate">{track.album}</td>
       <td className="text-right tabular-nums">{formatDuration(track.durationMs)}</td>
       {action && <td className="text-right">{action.render(track)}</td>}
+      {moves && (
+        <td>
+          <RowMenu name={track.name} index={index} isLast={isLast} moves={moves} />
+        </td>
+      )}
     </tr>
   );
 }) as <T extends TrackRow>(props: RowProps<T>) => ReactNode;
@@ -257,7 +369,8 @@ export const TrackTable = <T extends TrackRow>({
   label,
   tracks,
   action,
-  sorting
+  sorting,
+  reordering
 }: TrackTableProps<T>) => {
   const regionRef = useRef<HTMLDivElement>(null);
   const reasonId = useId();
@@ -271,6 +384,13 @@ export const TrackTable = <T extends TrackRow>({
   const focusedTrack = useRef<{ track: T } & FocusPosition>(undefined);
   const focusTarget = useRef<FocusPosition>(undefined);
   const previousTracks = useRef(tracks);
+  // Read by screen readers once a track has moved.
+  const [announcement, setAnnouncement] = useState("");
+  const [dropTarget, setDropTarget] = useState<DropTarget>();
+  // The dragged track, found again on drop: the list may change during the drag.
+  const dragged = useRef<T>(undefined);
+  // A track moved from a menu gets the focus once the menu has closed: until then, it keeps it.
+  const movedFromMenu = useRef<{ track: T; cell: number }>(undefined);
 
   const rangeExtractor = useCallback(
     (range: Range) => {
@@ -335,12 +455,7 @@ export const TrackTable = <T extends TrackRow>({
   // After every render: the row to give the focus to may have just been rendered.
   useLayoutEffect(() => {
     const target = focusTarget.current;
-    const row = target && bodyRef.current!.querySelector(`[data-index="${target.index}"]`);
-    if (!target || !row) return;
-    focusTarget.current = undefined;
-    const cell = row.children[target.cell];
-    const control = cell?.matches(FOCUSABLE) ? cell : cell?.querySelector(FOCUSABLE);
-    if (control instanceof HTMLElement && control !== document.activeElement) control.focus();
+    if (target && focusCell(bodyRef.current!, target)) focusTarget.current = undefined;
   });
 
   const trackFocus = ({ target }: FocusEvent) => {
@@ -364,7 +479,99 @@ export const TrackTable = <T extends TrackRow>({
     if (target.isConnected) focusedTrack.current = undefined;
   };
 
-  const columns = action ? 6 : 5;
+  const canMove = reordering !== undefined && !reordering.disabled;
+  /** Moves a track, and returns it if it moved. The focus follows it from the `cell` it is in. */
+  const moveTrack = (from: number, to: number, cell?: number) => {
+    if (!canMove || from === to || to < 0 || to >= tracks.length) return undefined;
+    const track = tracks[from];
+    if (cell !== undefined) focusedTrack.current = { track, index: from, cell };
+    reordering.onMove(from, to);
+    setAnnouncement(`${track.name} moved to position ${to + 1} of ${tracks.length}`);
+    return track;
+  };
+  // The menus of the rows see the latest tracks without rendering again.
+  const moveTrackRef = useRef(moveTrack);
+  useLayoutEffect(() => {
+    moveTrackRef.current = moveTrack;
+  });
+  const isReorderable = reordering !== undefined;
+  const isReorderingDisabled = reordering?.disabled;
+  const moves = useMemo<RowMoves | undefined>(
+    () =>
+      isReorderable
+        ? {
+            disabled: isReorderingDisabled,
+            moveBy: (index, offset, trigger) => {
+              const track = moveTrackRef.current(index, index + offset);
+              movedFromMenu.current = track && { track, cell: cellOf(trigger) };
+            },
+            focusMoved: () => {
+              const moved = movedFromMenu.current;
+              if (!moved) return false;
+              movedFromMenu.current = undefined;
+              // The tracks as the table last rendered them, with the move.
+              const index = previousTracks.current.indexOf(moved.track);
+              if (index === -1) return false;
+              const position = { index, cell: moved.cell };
+              focusedTrack.current = { track: moved.track, ...position };
+              setFocusedIndex(index);
+              if (!focusCell(bodyRef.current!, position)) focusTarget.current = position;
+              return true;
+            }
+          }
+        : undefined,
+    [isReorderable, isReorderingDisabled]
+  );
+
+  // Caught on its way down: a control of the row, such as a menu's button, must not act on it too.
+  const moveWithKeys = (event: KeyboardEvent) => {
+    if (!reordering || !event.altKey) return;
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    if (!(event.target instanceof Element)) return;
+    const index = indexOfRow(event.target);
+    if (index === undefined) return;
+    event.preventDefault();
+    event.stopPropagation();
+    moveTrack(index, index + (event.key === "ArrowUp" ? -1 : 1), cellOf(event.target));
+  };
+
+  const startDrag = (event: DragEvent) => {
+    const index = event.target instanceof Element ? indexOfRow(event.target) : undefined;
+    if (!canMove || index === undefined) {
+      event.preventDefault();
+      return;
+    }
+    dragged.current = tracks[index];
+    // Not on the table: the row may leave the DOM as the list scrolls, and the event stays on it.
+    event.target.addEventListener("dragend", endDrag, { once: true });
+    event.dataTransfer.effectAllowed = "move";
+    // Some browsers drag nothing without data.
+    event.dataTransfer.setData("text/plain", tracks[index].name);
+  };
+  const dragOver = (event: DragEvent) => {
+    const index = event.target instanceof Element ? indexOfRow(event.target) : undefined;
+    if (dragged.current === undefined || index === undefined) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    const row = (event.target as Element).closest("[data-index]")!.getBoundingClientRect();
+    const edge = event.clientY < row.top + row.height / 2 ? "before" : "after";
+    if (dropTarget?.index !== index || dropTarget.edge !== edge) setDropTarget({ index, edge });
+  };
+  const endDrag = () => {
+    dragged.current = undefined;
+    setDropTarget(undefined);
+  };
+  const drop = (event: DragEvent) => {
+    const from = dragged.current ? tracks.indexOf(dragged.current) : -1;
+    const target = dropTarget;
+    endDrag();
+    if (from === -1 || !target) return;
+    event.preventDefault();
+    const before = target.edge === "before" ? target.index : target.index + 1;
+    moveTrack(from, before > from ? before - 1 : before);
+  };
+
+  const columns = 5 + (action ? 1 : 0) + (reordering ? 1 : 0);
   const rows: ReactNode[] = [];
   let end = scrollMargin;
   for (const item of virtualizer.getVirtualItems()) {
@@ -378,7 +585,10 @@ export const TrackTable = <T extends TrackRow>({
         ref={virtualizer.measureElement}
         track={tracks[item.index]}
         index={item.index}
+        isLast={item.index === tracks.length - 1}
         action={action}
+        moves={moves}
+        dropEdge={dropTarget?.index === item.index ? dropTarget.edge : undefined}
       />
     );
     end = item.end;
@@ -441,6 +651,11 @@ export const TrackTable = <T extends TrackRow>({
                   {action.label}
                 </th>
               )}
+              {reordering && (
+                <th scope="col" className="w-14">
+                  <span className="sr-only">More options</span>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody
@@ -448,11 +663,26 @@ export const TrackTable = <T extends TrackRow>({
             className="text-muted-foreground"
             onFocus={trackFocus}
             onBlur={forgetFocus}
+            onKeyDownCapture={moveWithKeys}
+            onDragStart={startDrag}
+            onDragOver={dragOver}
+            onDragLeave={(event) => {
+              if (!bodyRef.current?.contains(event.relatedTarget as Node | null)) {
+                setDropTarget(undefined);
+              }
+            }}
+            onDrop={drop}
           >
             {rows}
           </tbody>
         </table>
       </div>
+      {reordering && (
+        // Not a `status`: the loading of the next tracks is the one of the page.
+        <p aria-live="polite" className="sr-only">
+          {announcement}
+        </p>
+      )}
     </div>
   );
 };

@@ -36,12 +36,13 @@ export const addPage = <T>(state: PaginatedState<T>, { items, nextCursor }: List
   if (items.length > 0 || nextCursor === undefined) setRequestSuccess(state);
 };
 
-export interface PageLoad<T> {
+/** `P` is the page as `fetchPage` returns it, which may tell more than its items. */
+export interface PageLoad<T, P extends ListPage<T> = ListPage<T>> {
   selectList: (state: RootState) => PaginatedState<T>;
   /** The cursor is undefined for the first page. */
-  fetchPage: (cursor: number | undefined, signal: AbortSignal) => Promise<ListPage<T>>;
+  fetchPage: (cursor: number | undefined, signal: AbortSignal) => Promise<P>;
   /** Its reducer calls `addPage`. */
-  loaded: (page: ListPage<T>) => Action;
+  loaded: (page: P) => Action;
   onError: (error: unknown) => SagaIterator<void>;
   /** Runs before each request, e.g. to wait for what the page depends on, or to say it is sent. */
   beforeFetch?: () => SagaIterator<void>;
@@ -51,7 +52,9 @@ export interface PageLoad<T> {
  * Loads the page that `setPagePending` has asked for. Run it from `takeLeading`, so that a page is
  * never asked for twice. Cancelling it aborts the request.
  */
-export function* loadPage<T>(load: PageLoad<T>): SagaIterator<void> {
+export function* loadPage<T, P extends ListPage<T> = ListPage<T>>(
+  load: PageLoad<T, P>
+): SagaIterator<void> {
   const controller = new AbortController();
   try {
     for (;;) {
@@ -60,7 +63,7 @@ export function* loadPage<T>(load: PageLoad<T>): SagaIterator<void> {
       if (load.beforeFetch) yield call(load.beforeFetch);
       // It may have changed while `beforeFetch` waited.
       const { nextCursor }: PaginatedState<T> = yield select(load.selectList);
-      const page: ListPage<T> = yield call(load.fetchPage, nextCursor, controller.signal);
+      const page: P = yield call(load.fetchPage, nextCursor, controller.signal);
       yield put(load.loaded(page));
     }
   } catch (error) {

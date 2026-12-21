@@ -30,6 +30,7 @@ export const createPlaylistResponse = (
     name: `Playlist ${id}`,
     description: `Description of ${id}`,
     collaborative: false,
+    snapshot_id: "snapshot-1",
     external_urls: { spotify: `https://open.spotify.com/playlist/${id}` },
     images: [{ url: IMAGE_URL }],
     owner: createUser(),

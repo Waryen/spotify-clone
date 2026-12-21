@@ -24,6 +24,8 @@ export interface PlaylistResponse {
   /** HTML: special characters are escaped. */
   description: string | null;
   collaborative: boolean;
+  /** The version of its items. */
+  snapshot_id: string;
   external_urls: ExternalUrls;
   images: Image[] | null;
   owner: UserResponse;
@@ -46,6 +48,11 @@ export interface TrackResponse {
 export interface PlaylistItemResponse {
   /** Null when the item is no longer available. */
   item: TrackResponse | { type: "episode" } | null;
+}
+
+/** What a change to the items of a playlist returns. */
+export interface SnapshotResponse {
+  snapshot_id: string;
 }
 
 export interface TokenResponse {

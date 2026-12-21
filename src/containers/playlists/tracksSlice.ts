@@ -1,5 +1,6 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 
+import type { PlaylistTracksPage } from "@/services/spotify";
 import {
   addPage,
   emptyList,
@@ -9,7 +10,6 @@ import {
   setRequestError
 } from "@/store/toolkit";
 import type { Track } from "@/types/models";
-import type { ListPage } from "@/types/pagination";
 import { RequestStatus } from "@/types/requests";
 
 /** The tracks of the open playlist, in its order. */
@@ -29,6 +29,33 @@ export interface PlaylistTracksState extends PaginatedState<Track> {
    * of sight, so that a rejected one goes back where it was.
    */
   pendingRemovals: TrackRemoval[];
+  /**
+   * The positions in the open playlist of the loaded items that the app leaves out, in order: a
+   * move is sent to Spotify by position.
+   */
+  hidden: number[];
+  /** The moves Spotify has not confirmed yet, in the order they were made. */
+  pendingMoves: TrackMove[];
+  /** The version of the items of the open playlist that the loaded tracks and changes are in. */
+  snapshotId?: string;
+}
+
+/** A track moved to another position of the open playlist, before Spotify confirms it. */
+export interface TrackMove {
+  /** Tells it from the other moves. */
+  key: string;
+  playlistId: string;
+  track: Track;
+  /** Its index in the loaded tracks, before the move. */
+  from: number;
+  /** Its index in the loaded tracks, after the move. */
+  to: number;
+  /** Its position in the playlist. */
+  rangeStart: number;
+  /** The position it goes before, as the playlist is before the move. */
+  insertBefore: number;
+  /** It is in the tracks of the open playlist, not in tracks loaded from Spotify since. */
+  isListed: boolean;
 }
 
 /** A track added to a playlist before Spotify confirms it. */
@@ -64,18 +91,47 @@ const initialState: PlaylistTracksState = {
   isDenied: false,
   isFetching: false,
   pendingAdditions: [],
-  pendingRemovals: []
+  pendingRemovals: [],
+  hidden: [],
+  pendingMoves: []
 };
 
 /** Forgets the tracks, but not the changes Spotify has not confirmed yet. */
 const unlist = ({
   pendingAdditions,
-  pendingRemovals
+  pendingRemovals,
+  pendingMoves
 }: PlaylistTracksState): PlaylistTracksState => ({
   ...initialState,
   pendingAdditions: pendingAdditions.map((addition) => ({ ...addition, isListed: false })),
-  pendingRemovals
+  pendingRemovals,
+  pendingMoves: pendingMoves.map((move) => ({ ...move, isListed: false }))
 });
+
+/** The position in the playlist of the loaded track at `index`, given the hidden positions. */
+export const positionOf = (hidden: number[], index: number) => {
+  let position = index;
+  for (const hiddenPosition of hidden) {
+    if (hiddenPosition > position) break;
+    position += 1;
+  }
+  return position;
+};
+
+/** The hidden positions once the item at `rangeStart` has moved before `insertBefore`. */
+const moveHidden = (hidden: number[], rangeStart: number, insertBefore: number) =>
+  insertBefore > rangeStart
+    ? hidden.map((position) =>
+        position > rangeStart && position < insertBefore ? position - 1 : position
+      )
+    : hidden.map((position) =>
+        position >= insertBefore && position < rangeStart ? position + 1 : position
+      );
+
+const moveItem = (items: Track[], from: number, to: number) => {
+  const [track] = items.splice(from, 1);
+  items.splice(to, 0, track);
+};
 
 const openPlaylist = (playlistId: string, previous: PlaylistTracksState) => {
   const state: PlaylistTracksState = { ...unlist(previous), playlistId };
@@ -124,8 +180,11 @@ const tracksSlice = createSlice({
     playlistTracksFetching: (state) => {
       state.isFetching = true;
     },
-    playlistTracksLoaded: (state, action: PayloadAction<ListPage<Track>>) => {
+    playlistTracksLoaded: (state, action: PayloadAction<PlaylistTracksPage>) => {
       addPage(state, action.payload);
+      state.hidden.push(...action.payload.hidden);
+      // A change confirmed while the first page was on its way has a newer one.
+      state.snapshotId ??= action.payload.snapshotId;
       state.isFetching = false;
     },
     playlistTracksFailed: (
@@ -162,6 +221,13 @@ const tracksSlice = createSlice({
     trackRemovalConfirmed: (state, { payload }: PayloadAction<TrackRemovalConfirmation>) => {
       removeRemoval(state, payload);
       if (state.playlistId !== payload.playlistId) return;
+      // The hidden items after a removed one move back.
+      const removed = state.items.flatMap(({ uri }, index) =>
+        uri === payload.track.uri ? [positionOf(state.hidden, index)] : []
+      );
+      state.hidden = state.hidden.map(
+        (position) => position - removed.filter((before) => before < position).length
+      );
       const items = state.items.filter(({ uri }) => uri !== payload.track.uri);
       // Spotify's offsets have moved back by as many items as were removed before the next page.
       if (state.nextCursor !== undefined) {
@@ -172,6 +238,45 @@ const tracksSlice = createSlice({
     /** Its tracks show again, where they were. */
     trackRemovalFailed: (state, { payload }: PayloadAction<TrackRemoval>) => {
       removeRemoval(state, payload);
+    },
+    /** Spotify has confirmed a change to the items of a playlist, which gave them a new version. */
+    snapshotChanged: (
+      state,
+      { payload }: PayloadAction<{ playlistId: string; snapshotId: string }>
+    ) => {
+      if (state.playlistId === payload.playlistId) state.snapshotId = payload.snapshotId;
+    },
+    /** The track moves at once. */
+    trackMoveStarted: (state, { payload }: PayloadAction<TrackMove>) => {
+      state.pendingMoves.push(payload);
+      if (state.playlistId !== payload.playlistId) return;
+      moveItem(state.items, payload.from, payload.to);
+      state.hidden = moveHidden(state.hidden, payload.rangeStart, payload.insertBefore);
+    },
+    trackMoveConfirmed: (state, { payload: key }: PayloadAction<string>) => {
+      state.pendingMoves = state.pendingMoves.filter((move) => move.key !== key);
+    },
+    /**
+     * Takes back the move, and those made after it in the same playlist: their positions counted on
+     * it. The last one goes back first, so that each track finds the place it left.
+     */
+    trackMovesFailed: (state, { payload: key }: PayloadAction<string>) => {
+      const start = state.pendingMoves.findIndex((move) => move.key === key);
+      if (start === -1) return;
+      const { playlistId } = state.pendingMoves[start];
+      const undone = state.pendingMoves.filter(
+        (move, index) => index >= start && move.playlistId === playlistId
+      );
+      const undoneKeys = new Set(undone.map((move) => move.key));
+      state.pendingMoves = state.pendingMoves.filter((move) => !undoneKeys.has(move.key));
+      for (const move of undone.reverse()) {
+        if (!move.isListed || state.items[move.to]?.uri !== move.track.uri) continue;
+        moveItem(state.items, move.to, move.from);
+        const position =
+          move.insertBefore > move.rangeStart ? move.insertBefore - 1 : move.insertBefore;
+        const back = move.insertBefore > move.rangeStart ? move.rangeStart : move.rangeStart + 1;
+        state.hidden = moveHidden(state.hidden, position, back);
+      }
     }
   }
 });
@@ -189,7 +294,11 @@ export const {
   trackAdditionFailed,
   trackRemovalStarted,
   trackRemovalConfirmed,
-  trackRemovalFailed
+  trackRemovalFailed,
+  snapshotChanged,
+  trackMoveStarted,
+  trackMoveConfirmed,
+  trackMovesFailed
 } = tracksSlice.actions;
 
 export default tracksSlice.reducer;

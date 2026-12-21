@@ -39,6 +39,23 @@ const NO_TRACKS: Track[] = [];
 export const selectIsRemovingFrom = (state: RootState, playlistId: string) =>
   state.playlistTracks.pendingRemovals.some((removal) => removal.playlistId === playlistId);
 
+/** Whether an addition to the playlist or a removal from it waits for Spotify. */
+export const selectIsChanging = (state: RootState, playlistId: string) =>
+  state.playlistTracks.pendingAdditions.some((addition) => addition.playlistId === playlistId) ||
+  selectIsRemovingFrom(state, playlistId);
+
+/** Whether a move in the playlist waits for Spotify. */
+export const selectIsMovingIn = (state: RootState, playlistId: string) =>
+  state.playlistTracks.pendingMoves.some((move) => move.playlistId === playlistId);
+
+/** The key of the first move in the playlist that waits for Spotify. */
+export const selectFirstMoveKey = (state: RootState, playlistId: string) =>
+  state.playlistTracks.pendingMoves.find((move) => move.playlistId === playlistId)?.key;
+
+/** Whether the move still waits for Spotify: it is taken back with an earlier one that fails. */
+export const selectIsMovePending = (state: RootState, key: string) =>
+  state.playlistTracks.pendingMoves.some((move) => move.key === key);
+
 /** Whether a page of the playlist is on its way. */
 export const selectIsFetchingFrom = (state: RootState, playlistId: string) =>
   state.playlistTracks.playlistId === playlistId && state.playlistTracks.isFetching;
