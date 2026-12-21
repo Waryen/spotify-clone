@@ -1,6 +1,7 @@
 import { Page, Route } from "@playwright/test";
 
 import {
+  createError,
   createPage,
   createPlaylistItem,
   createPlaylistResponse,
@@ -16,13 +17,6 @@ const titles = (page: Page) => main(page).getByRole("rowheader");
 /** Only the rows near the view are in the page, but screen readers are told how many there are. */
 const expectTrackCount = (page: Page, count: number) =>
   expect(main(page).getByRole("table")).toHaveAttribute("aria-rowcount", String(count + 1));
-/** Scrolls whatever scrolls the page to its end. */
-const scrollToEnd = (page: Page) =>
-  main(page)
-    .getByRole("table")
-    .evaluate((table) =>
-      table.querySelector("tbody")!.lastElementChild!.scrollIntoView({ block: "end" })
-    );
 const playlist = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Playlists" }).getByRole("link", { name });
 const fulfillTracks = (route: Route, ...names: string[]) =>
@@ -63,7 +57,7 @@ const items = (count: number, name = "Track") =>
 const EPISODE = createPlaylistItem({ type: "episode" });
 
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`the tracks load page by page with the keyboard in the ${colorScheme} theme`, async ({
+  test(`the tracks load page after page in the background in the ${colorScheme} theme`, async ({
     page
   }) => {
     await page.emulateMedia({ colorScheme });
@@ -78,23 +72,16 @@ for (const colorScheme of ["light", "dark"] as const) {
 
     await page.goto("/playlists/p1");
     await expectTrackCount(page, 99);
-    // Long enough for the next page to be asked for, if it were.
-    await page.waitForTimeout(300);
-    expect([...offsets]).toEqual([0]);
-
-    await main(page).getByRole("region", { name: "Tracks of Mix" }).focus();
-    await page.keyboard.press("End");
+    // Without scrolling.
     await expect(main(page).getByRole("status")).toHaveText("Loading more tracks");
-    await expect(main(page).locator(".animate-pulse").first()).toBeVisible();
-    await expectTrackCount(page, 99);
+    await expect(main(page).locator(".animate-pulse").first()).toBeAttached();
     second.resolve();
-    await expectTrackCount(page, 199);
 
-    await page.keyboard.press("End");
     await expectTrackCount(page, 249);
     await expect(main(page).getByRole("status")).toHaveCount(0);
     expect([...offsets]).toEqual([0, 100, 200]);
     // The new rows come into the page as they come into view.
+    await main(page).getByRole("region", { name: "Tracks of Mix" }).focus();
     await page.keyboard.press("End");
     await expect(rows.last()).toHaveText(/^249Track 1Ada/);
     await expect(rows.last()).toHaveAttribute("aria-rowindex", "250");
@@ -120,14 +107,10 @@ for (const [screen, viewport] of [
     await servePages(page, ITEMS_URL, items(2000));
     const rows = main(page).getByRole("row");
     await page.goto("/playlists/p1");
-    await expectTrackCount(page, 100);
     await expect(rows.nth(1)).toHaveText(/^1Track 2000Ada/);
+    await expectTrackCount(page, 2000);
 
     await main(page).getByRole("region", { name: "Tracks of Mix" }).focus();
-    for (let loaded = 100; loaded < 2000; loaded += 100) {
-      await page.keyboard.press("End");
-      await expectTrackCount(page, loaded + 100);
-    }
     await page.keyboard.press("End");
 
     await expect(rows.last()).toHaveText(/^2000Track 1Ada/);
@@ -163,16 +146,18 @@ test("pages that do not fill the view are completed without scrolling", async ({
 
 test("a next page that fails keeps the tracks, and can be loaded again", async ({ page }) => {
   const all = items(101);
-  await servePages(page, ITEMS_URL, all);
+  const offsets = await servePages(page, ITEMS_URL, all);
+  let failed = false;
+  await page.route(ITEMS_URL, (route) => {
+    if (failed || !route.request().url().includes("offset=100")) return route.fallback();
+    failed = true;
+    return route.fulfill({ status: 500, json: createError(500, "Mocked failure") });
+  });
   await page.goto("/playlists/p1");
-  await expectTrackCount(page, 100);
-  await failRequest(page, "GET", ITEMS_URL);
 
-  await scrollToEnd(page);
   await expect(main(page)).toContainText("More tracks could not be loaded.");
   await expectTrackCount(page, 100);
-
-  const offsets = await servePages(page, ITEMS_URL, all);
+  offsets.clear();
   await main(page).getByRole("button", { name: "Try again" }).press("Enter");
 
   await expectTrackCount(page, 101);
@@ -187,7 +172,6 @@ test("a page that is still loading is not added to the next playlist", async ({ 
   );
   await page.goto("/playlists/p1");
   await expectTrackCount(page, 100);
-  await scrollToEnd(page);
   await expect.poll(() => [...offsets]).toEqual([0, 100]);
 
   await playlist(page, "Focus").click();

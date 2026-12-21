@@ -4,12 +4,16 @@ import { useAppDispatch, useAppSelector } from "@/store/toolkit";
 import { RequestStatus } from "@/types/requests";
 
 import { selectPlaylistTracks } from "./selectors";
-import { closePlaylistTracks, loadMorePlaylistTracks, loadPlaylistTracks } from "./tracksSlice";
+import {
+  closePlaylistTracks,
+  loadMorePlaylistTracks,
+  loadWholePlaylistTracks
+} from "./tracksSlice";
 
 /**
- * The tracks of a playlist while it is open. The first page loads at once, and `loadMore` loads the
- * next one, or the one that failed. When every loaded track is being removed, the next page loads
- * without being asked, as there is nothing to scroll to.
+ * The tracks of a playlist while it is open. They all load, page after page in the background, so
+ * that they can be sorted (docs/ARCHITECTURE.md, API): `isComplete` once they have. After a page
+ * fails, `loadMore` goes on from it.
  */
 export const usePlaylistTracks = (playlistId: string) => {
   const dispatch = useAppDispatch();
@@ -17,15 +21,10 @@ export const usePlaylistTracks = (playlistId: string) => {
   const loadMore = useCallback(() => void dispatch(loadMorePlaylistTracks()), [dispatch]);
 
   useEffect(() => {
-    dispatch(loadPlaylistTracks(playlistId));
+    dispatch(loadWholePlaylistTracks(playlistId));
     return () => void dispatch(closePlaylistTracks());
   }, [dispatch, playlistId]);
 
-  const isEmptySoFar =
-    list.tracks.length === 0 && list.hasMore && list.status === RequestStatus.SUCCESS;
-  useEffect(() => {
-    if (isEmptySoFar) loadMore();
-  }, [isEmptySoFar, loadMore]);
-
-  return { ...list, loadMore };
+  const isComplete = list.status === RequestStatus.SUCCESS && !list.hasMore;
+  return { ...list, isComplete, loadMore };
 };

@@ -4,6 +4,7 @@ import {
   useVirtualizer,
   useWindowVirtualizer
 } from "@tanstack/react-virtual";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import {
   type FocusEvent,
   memo,
@@ -11,6 +12,7 @@ import {
   type Ref,
   type RefObject,
   useCallback,
+  useId,
   useLayoutEffect,
   useRef,
   useState
@@ -18,6 +20,7 @@ import {
 
 import { Cover } from "../atoms/Cover";
 import { Skeleton } from "../atoms/Skeleton";
+import { cn } from "../cn";
 
 const SKELETONS = 8;
 /** The height of a row with its cover, until it is measured. */
@@ -46,6 +49,26 @@ export type TrackTableProps<T extends TrackRow> = {
    * shows changes, or the rows keep showing the old one.
    */
   action?: TrackAction<T>;
+  /** Makes the headers of the columns sort the tracks. The table shows them in the order given. */
+  sorting?: TrackTableSorting;
+};
+
+/** A column the tracks can be sorted by. */
+export type TrackColumn = "title" | "artist" | "album" | "duration";
+
+export type TrackTableSorting = {
+  /** The column the tracks are sorted by, if any. */
+  column?: TrackColumn;
+  order: "asc" | "desc";
+  /**
+   * The tracks cannot be sorted for now. Screen readers are still told how they are, and the
+   * headers can still be reached with the keyboard.
+   */
+  disabled?: boolean;
+  /** Shown above the table, and read with the headers, while it is disabled. */
+  disabledReason?: string;
+  /** Called when the header of a column is used. */
+  onSort: (column: TrackColumn) => void;
 };
 
 type TrackAction<T extends TrackRow> = { label: string; render: (track: T) => ReactNode };
@@ -97,6 +120,75 @@ const Row = memo(function Row<T extends TrackRow>({ track, index, action, ref }:
     </tr>
   );
 }) as <T extends TrackRow>(props: RowProps<T>) => ReactNode;
+
+const SORT_ICONS = { asc: ArrowUp, desc: ArrowDown };
+
+type ColumnHeaderProps = {
+  column: TrackColumn;
+  /** The element that says why the sorting is disabled. */
+  reasonId?: string;
+  children: string;
+  sorting?: TrackTableSorting;
+  /** Its width. */
+  className?: string;
+  /** Against the end of the column, like the numbers in it. */
+  alignEnd?: boolean;
+};
+
+/** The header of a column, which sorts the tracks by it when there is a `sorting`. */
+const ColumnHeader = ({
+  column,
+  reasonId,
+  children,
+  sorting,
+  className,
+  alignEnd
+}: ColumnHeaderProps) => {
+  const thClassName = cn(className, alignEnd && "text-right");
+  if (!sorting) {
+    return (
+      <th scope="col" className={thClassName}>
+        {children}
+      </th>
+    );
+  }
+  const isSorted = sorting.column === column;
+  const Icon = isSorted ? SORT_ICONS[sorting.order] : ArrowUpDown;
+  return (
+    <th
+      scope="col"
+      aria-sort={isSorted ? (sorting.order === "asc" ? "ascending" : "descending") : undefined}
+      className={thClassName}
+    >
+      <button
+        type="button"
+        // Not `disabled`, which would take it out of the keyboard's way and leave the reason unread.
+        aria-disabled={sorting.disabled || undefined}
+        aria-describedby={sorting.disabled ? reasonId : undefined}
+        onClick={() => {
+          if (!sorting.disabled) sorting.onSort(column);
+        }}
+        className={cn(
+          "group inline-flex max-w-full cursor-pointer items-center gap-1 rounded-sm py-0.5 align-middle font-semibold outline-offset-2 outline-ring transition-colors focus-visible:outline-2 not-aria-disabled:hover:text-foreground aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+          isSorted && "text-foreground",
+          // The text stays against the edge of the column.
+          alignEnd && "flex-row-reverse"
+        )}
+      >
+        <span className="truncate">{children}</span>
+        <Icon
+          aria-hidden="true"
+          className={cn(
+            "size-4 shrink-0",
+            // Unsorted, it only hints at what the header can do.
+            !isSorted &&
+              "opacity-40 group-focus-visible:opacity-100 group-not-aria-disabled:group-hover:opacity-100"
+          )}
+        />
+      </button>
+    </th>
+  );
+};
 
 /** Takes the place of rows that are not in the DOM, so that the table keeps its height. */
 const Gap = ({ height, columns }: { height: number; columns: number }) => (
@@ -161,8 +253,15 @@ const offsetIn = (element: Element, scroller: Scroller) => {
  * A list of tracks, in the given order. On small screens it scrolls sideways. Only the rows near the
  * view are in the DOM, whatever scrolls the page; screen readers are still told how many there are.
  */
-export const TrackTable = <T extends TrackRow>({ label, tracks, action }: TrackTableProps<T>) => {
+export const TrackTable = <T extends TrackRow>({
+  label,
+  tracks,
+  action,
+  sorting
+}: TrackTableProps<T>) => {
   const regionRef = useRef<HTMLDivElement>(null);
+  const reasonId = useId();
+  const reason = sorting?.disabled ? sorting.disabledReason : undefined;
   const bodyRef = useRef<HTMLTableSectionElement>(null);
   const scroller = useScroller(regionRef);
   const [scrollMargin, setScrollMargin] = useState(0);
@@ -288,50 +387,72 @@ export const TrackTable = <T extends TrackRow>({ label, tracks, action }: TrackT
   if (listEnd > end) rows.push(<Gap key="gap-end" height={listEnd - end} columns={columns} />);
 
   return (
-    <div
-      ref={regionRef}
-      role="region"
-      aria-label={label}
-      // Not every browser lets the keyboard scroll an element that cannot be focused.
-      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-      tabIndex={0}
-      className="overflow-x-auto rounded-sm -outline-offset-2 outline-ring focus-visible:outline-2"
-    >
-      <table
+    <div className="flex flex-col gap-2">
+      {reason && (
+        <p id={reasonId} className="text-sm text-muted-foreground">
+          {reason}
+        </p>
+      )}
+      <div
+        ref={regionRef}
+        role="region"
         aria-label={label}
-        // With the header.
-        aria-rowcount={tracks.length + 1}
-        className="w-full min-w-160 table-fixed text-left text-sm"
+        // Not every browser lets the keyboard scroll an element that cannot be focused.
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={0}
+        className="overflow-x-auto rounded-sm -outline-offset-2 outline-ring focus-visible:outline-2"
       >
-        <thead className="border-b border-border text-muted-foreground [&_th]:p-2 [&_th]:font-semibold">
-          <tr aria-rowindex={1}>
-            <th scope="col" className="w-14 text-center">
-              #
-            </th>
-            <th scope="col" className="w-2/5">
-              Title
-            </th>
-            <th scope="col">Artist</th>
-            <th scope="col">Album</th>
-            <th scope="col" className="w-24 text-right">
-              Duration
-            </th>
-            {action && (
-              <th scope="col" className="w-28 text-right">
-                {action.label}
-              </th>
-            )}
-          </tr>
-        </thead>
-        <tbody
-          ref={bodyRef}
-          className="text-muted-foreground"
-          onFocus={trackFocus}
-          onBlur={forgetFocus}
+        <table
+          aria-label={label}
+          // With the header.
+          aria-rowcount={tracks.length + 1}
+          className="w-full min-w-160 table-fixed text-left text-sm"
         >
-          {rows}
-        </tbody>
-      </table>
+          <thead className="border-b border-border text-muted-foreground [&_th]:p-2 [&_th]:font-semibold">
+            <tr aria-rowindex={1}>
+              <th scope="col" className="w-14 text-center">
+                #
+              </th>
+              <ColumnHeader
+                column="title"
+                reasonId={reason && reasonId}
+                sorting={sorting}
+                className="w-2/5"
+              >
+                Title
+              </ColumnHeader>
+              <ColumnHeader column="artist" reasonId={reason && reasonId} sorting={sorting}>
+                Artist
+              </ColumnHeader>
+              <ColumnHeader column="album" reasonId={reason && reasonId} sorting={sorting}>
+                Album
+              </ColumnHeader>
+              <ColumnHeader
+                column="duration"
+                reasonId={reason && reasonId}
+                sorting={sorting}
+                className="w-24"
+                alignEnd
+              >
+                Duration
+              </ColumnHeader>
+              {action && (
+                <th scope="col" className="w-28 text-right">
+                  {action.label}
+                </th>
+              )}
+            </tr>
+          </thead>
+          <tbody
+            ref={bodyRef}
+            className="text-muted-foreground"
+            onFocus={trackFocus}
+            onBlur={forgetFocus}
+          >
+            {rows}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 };

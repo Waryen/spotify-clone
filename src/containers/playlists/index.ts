@@ -16,6 +16,15 @@ export {
   removeTrackFromPlaylist
 } from "./slice";
 export {
+  nextTrackSorting,
+  SORT_ORDERS,
+  type SortOrder,
+  sortTracks,
+  TRACK_SORTS,
+  type TrackSort,
+  type TrackSorting
+} from "./sortTracks";
+export {
   closePlaylistTracks,
   loadMorePlaylistTracks,
   loadPlaylistTracks,

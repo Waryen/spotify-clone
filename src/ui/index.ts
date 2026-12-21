@@ -31,9 +31,11 @@ export {
   type MediaNavSkeletonProps
 } from "./organisms/MediaNav";
 export {
+  type TrackColumn,
   type TrackRow,
   TrackTable,
   type TrackTableProps,
   TrackTableSkeleton,
-  type TrackTableSkeletonProps
+  type TrackTableSkeletonProps,
+  type TrackTableSorting
 } from "./organisms/TrackTable";

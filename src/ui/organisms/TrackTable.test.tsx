@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { TrackTable } from "..";
+import { TrackTable, type TrackTableProps } from "..";
 
 const track = {
   id: "t1",
@@ -316,5 +316,83 @@ describe("TrackTable", () => {
 
       expect(screen.queryByRole("button", { name: "Add Song 2" })).not.toBeInTheDocument();
     });
+  });
+});
+
+describe("TrackTable sorting", () => {
+  const sortable = (
+    sorting: Partial<NonNullable<TrackTableProps<typeof track>["sorting"]>> = {}
+  ) => {
+    const onSort = vi.fn();
+    render(
+      <TrackTable label="Tracks" tracks={[track]} sorting={{ order: "asc", onSort, ...sorting }} />
+    );
+    return onSort;
+  };
+  const header = (name: string) => screen.getByRole("columnheader", { name });
+
+  it("has no sort controls without sorting", () => {
+    render(<TrackTable label="Tracks" tracks={[track]} />);
+
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(header("Title")).not.toHaveAttribute("aria-sort");
+  });
+
+  it("sorts by a column when its header is used, with the keyboard too", async () => {
+    const user = userEvent.setup();
+    const onSort = sortable();
+
+    await user.click(screen.getByRole("button", { name: "Title" }));
+    screen.getByRole("button", { name: "Duration" }).focus();
+    await user.keyboard("{Enter}");
+    screen.getByRole("button", { name: "Album" }).focus();
+    await user.keyboard(" ");
+
+    expect(onSort.mock.calls).toEqual([["title"], ["duration"], ["album"]]);
+    expect(screen.getByRole("button", { name: "Artist" })).toBeInTheDocument();
+    // The position is not a column the tracks can be sorted by.
+    expect(screen.queryByRole("button", { name: "#" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["asc", "ascending"],
+    ["desc", "descending"]
+  ] as const)("tells screen readers the column is sorted in %s order", (order, ariaSort) => {
+    sortable({ column: "artist", order });
+
+    expect(header("Artist")).toHaveAttribute("aria-sort", ariaSort);
+    for (const name of ["Title", "Album", "Duration"]) {
+      expect(header(name)).not.toHaveAttribute("aria-sort");
+    }
+  });
+
+  it("can be disabled, saying why and still telling how the tracks are sorted", async () => {
+    const user = userEvent.setup();
+    const onSort = sortable({
+      column: "title",
+      order: "desc",
+      disabled: true,
+      disabledReason: "Not yet"
+    });
+    const artist = screen.getByRole("button", { name: "Artist" });
+
+    await user.click(artist);
+    artist.focus();
+    await user.keyboard("{Enter}");
+
+    // Still reachable with the keyboard, to be told why.
+    expect(artist).toHaveFocus();
+    expect(artist).toHaveAttribute("aria-disabled", "true");
+    expect(artist).toHaveAccessibleDescription("Not yet");
+    expect(screen.getByText("Not yet")).toBeVisible();
+    expect(header("Title")).toHaveAttribute("aria-sort", "descending");
+    expect(onSort).not.toHaveBeenCalled();
+  });
+
+  it("says nothing more once it is enabled", () => {
+    sortable({ disabledReason: "Not yet" });
+
+    expect(screen.getByRole("button", { name: "Artist" })).not.toHaveAttribute("aria-disabled");
+    expect(screen.queryByText("Not yet")).not.toBeInTheDocument();
   });
 });

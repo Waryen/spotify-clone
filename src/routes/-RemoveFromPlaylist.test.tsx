@@ -158,24 +158,27 @@ describe("removing a track from the open playlist", () => {
     expect(await removeButton("First")).toHaveFocus();
   });
 
-  it("loads the next page when every track loaded so far is removed", async () => {
+  it("asks for the next page from where it starts once a track loaded before it is removed", async () => {
+    let failures = 1;
     const requests = mockSpotify(({ method, url }) => {
       if (method === "DELETE") return { data: { snapshot_id: "s" } };
       if (url.includes("/me/playlists")) return { data: createPage(LIBRARY) };
       const offset = new URL(url).searchParams.get("offset");
-      return offset === "0"
-        ? { data: createPage([createPlaylistItem(TRACKS[0])], "next") }
-        : { data: createPage([createPlaylistItem(TRACKS[1])]) };
+      if (offset === "0") return { data: createPage([createPlaylistItem(TRACKS[0])], "next") };
+      return failures-- > 0 ? FAILURE : { data: createPage([createPlaylistItem(TRACKS[1])]) };
     });
     const user = open();
+    expect(await screen.findByText("More tracks could not be loaded.")).toBeInTheDocument();
 
     await user.click(await removeButton("First"));
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalled());
+    await user.click(screen.getByRole("button", { name: "Try again" }));
 
     expect(await removeButton("Second")).toBeInTheDocument();
     expect(screen.queryByText(/no tracks/i)).not.toBeInTheDocument();
     const offsets = requests
       .filter(({ method, url }) => method === "GET" && url.includes("/items?"))
       .map(({ url }) => new URL(url).searchParams.get("offset"));
-    expect(offsets.at(-1)).toBe("99");
+    expect(offsets.slice(-2)).toEqual(["100", "99"]);
   });
 });

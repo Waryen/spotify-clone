@@ -54,7 +54,10 @@ export const InfiniteScroll = ({
 
   const retry = () => {
     // The button is about to go away. From the end of the list, the keyboard leads to the new items.
-    const focusable = listRef.current?.querySelectorAll<HTMLElement>("a, button, [tabindex='0']");
+    // Not in a table's header, which comes before its rows.
+    const focusable = listRef.current?.querySelectorAll<HTMLElement>(
+      ":is(a, button, [tabindex='0']):not(thead *)"
+    );
     [...(focusable ?? [])].at(-1)?.focus({ preventScroll: true });
     onLoadMore();
   };

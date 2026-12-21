@@ -8,7 +8,6 @@ import {
   createPlaylistResponse,
   createTrack
 } from "@/testing/fixtures";
-import { scrollToEnd } from "@/testing/intersectionObserver";
 import { mockSpotify } from "@/testing/mockSpotify";
 import { renderWithProviders } from "@/testing/renderWithProviders";
 import { RequestStatus } from "@/types/requests";
@@ -128,7 +127,7 @@ describe("the tracks of a playlist", () => {
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
   });
 
-  it("are completed near the end, and a failed page can be loaded again", async () => {
+  it("load page after page in the background, and a failed page can be loaded again", async () => {
     const user = userEvent.setup();
     const rows = (table: HTMLElement) =>
       within(table)
@@ -136,17 +135,16 @@ describe("the tracks of a playlist", () => {
         .slice(1)
         .map(({ textContent }) => textContent?.slice(0, 5));
     const more = (name: string) => createPage([createPlaylistItem(createTrack({ name }))], "next");
+    const failure = Promise.withResolvers<Reply>();
     mockSpotify(({ url }) => {
       if (url.includes("/me/playlists")) return libraryOf(MIX);
-      return url.includes("offset=0") ? { data: more("AAAA") } : tracksOf();
+      return url.includes("offset=0") ? { data: more("AAAA") } : failure.promise;
     });
     openPlaylist();
     const table = await screen.findByRole("table");
     const main = screen.getByRole("main");
 
-    const failure = Promise.withResolvers<Reply>();
-    mockPage(libraryOf(MIX), failure.promise);
-    scrollToEnd(main);
+    // Without scrolling.
     expect(await within(main).findByText("Loading more tracks")).toBeInTheDocument();
     expect(rows(table)).toEqual(["1AAAA"]);
     failure.resolve(FAILURE);
@@ -156,10 +154,118 @@ describe("the tracks of a playlist", () => {
 
     mockPage(libraryOf(MIX), tracksOf("BBBB"));
     await user.click(retry);
+    // The tracks have nothing to focus: the table keeps the keyboard's place, not its headers.
+    expect(screen.getByRole("region", { name: "Tracks of Mix" })).toHaveFocus();
     await vi.waitFor(() => expect(rows(table)).toEqual(["1AAAA", "2BBBB"]));
     expect(within(main).queryByRole("status")).not.toBeInTheDocument();
     // The count is the one of the playlist, not the number of tracks loaded.
     expect(within(main).getByText("Ada · 2 tracks")).toBeInTheDocument();
+  });
+});
+
+describe("sorting the tracks of a playlist", () => {
+  const item = (name: string, artist: string, album: string, seconds: number) =>
+    createPlaylistItem(
+      createTrack({
+        id: name,
+        name,
+        artists: [{ name: artist }],
+        album: { name: album, images: [] },
+        duration_ms: seconds * 1000
+      })
+    );
+  const ITEMS = [
+    item("Bravo", "Cleo", "Alpha", 300),
+    item("Charlie", "Ada", "Bravo", 100),
+    item("Alpha", "Bea", "Charlie", 200)
+  ];
+  const titles = () =>
+    within(screen.getByRole("table"))
+      .getAllByRole("rowheader")
+      .map(({ textContent }) => textContent);
+  const header = (name: string) => screen.getByRole("columnheader", { name });
+  const sortBy = (name: string) => screen.getByRole("button", { name });
+  const SORT_HINT = "The tracks can be sorted once they have all loaded.";
+
+  it("sorts them by a column in ascending, then descending order, then back to the playlist's", async () => {
+    const user = userEvent.setup();
+    mockPage(libraryOf(MIX), { data: createPage(ITEMS) });
+    const { router } = openPlaylist();
+    await screen.findByRole("table");
+    await vi.waitFor(() => expect(sortBy("Artist")).not.toHaveAttribute("aria-disabled"));
+
+    await user.click(sortBy("Artist"));
+    expect(titles()).toEqual(["Charlie", "Alpha", "Bravo"]);
+    expect(header("Artist")).toHaveAttribute("aria-sort", "ascending");
+    expect(router.state.location.search).toEqual({ sort: "artist" });
+
+    await user.click(sortBy("Artist"));
+    expect(titles()).toEqual(["Bravo", "Alpha", "Charlie"]);
+    expect(header("Artist")).toHaveAttribute("aria-sort", "descending");
+    expect(router.state.location.search).toEqual({ sort: "artist", order: "desc" });
+
+    await user.click(sortBy("Artist"));
+    expect(titles()).toEqual(["Bravo", "Charlie", "Alpha"]);
+    expect(header("Artist")).not.toHaveAttribute("aria-sort");
+    expect(router.state.location.search).toEqual({});
+
+    await user.click(sortBy("Duration"));
+    expect(titles()).toEqual(["Charlie", "Alpha", "Bravo"]);
+    await user.click(sortBy("Album"));
+    expect(titles()).toEqual(["Bravo", "Charlie", "Alpha"]);
+    await user.click(sortBy("Title"));
+    expect(titles()).toEqual(["Alpha", "Bravo", "Charlie"]);
+  });
+
+  it("shows the sort the URL gives", async () => {
+    mockPage(libraryOf(MIX), { data: createPage(ITEMS) });
+    openPlaylist("p1?sort=duration&order=desc");
+
+    await screen.findByRole("table");
+    expect(titles()).toEqual(["Bravo", "Alpha", "Charlie"]);
+    expect(header("Duration")).toHaveAttribute("aria-sort", "descending");
+  });
+
+  it("keeps the playlist's order when the URL gives an invalid sort", async () => {
+    mockPage(libraryOf(MIX), { data: createPage(ITEMS) });
+    openPlaylist("p1?sort=rating&order=desc");
+
+    await screen.findByRole("table");
+    expect(titles()).toEqual(["Bravo", "Charlie", "Alpha"]);
+    for (const name of ["Title", "Artist", "Album", "Duration"]) {
+      expect(header(name)).not.toHaveAttribute("aria-sort");
+    }
+  });
+
+  it("is possible and shown only once every page has loaded, so that the rows do not move", async () => {
+    const user = userEvent.setup();
+    const last = Promise.withResolvers<Reply>();
+    mockSpotify(({ url }) => {
+      if (url.includes("/me/playlists")) return libraryOf(MIX);
+      return url.includes("offset=0")
+        ? { data: createPage(ITEMS.slice(0, 2), "next") }
+        : last.promise;
+    });
+    openPlaylist("p1?sort=title");
+
+    await screen.findByRole("table");
+    expect(titles()).toEqual(["Bravo", "Charlie"]);
+    expect(header("Title")).not.toHaveAttribute("aria-sort");
+    expect(screen.getByRole("status")).toHaveTextContent("Loading more tracks");
+    // Where the user looks, not below the tracks.
+    expect(screen.getByText(SORT_HINT)).toBeVisible();
+    for (const name of ["Title", "Artist", "Album", "Duration"]) {
+      expect(sortBy(name)).toHaveAttribute("aria-disabled", "true");
+      expect(sortBy(name)).toHaveAccessibleDescription(SORT_HINT);
+    }
+
+    last.resolve({ data: createPage(ITEMS.slice(2)) });
+    await vi.waitFor(() => expect(sortBy("Title")).not.toHaveAttribute("aria-disabled"));
+    expect(screen.queryByText(SORT_HINT)).not.toBeInTheDocument();
+    expect(titles()).toEqual(["Alpha", "Bravo", "Charlie"]);
+    expect(header("Title")).toHaveAttribute("aria-sort", "ascending");
+    await user.click(sortBy("Title"));
+    expect(titles()).toEqual(["Charlie", "Bravo", "Alpha"]);
   });
 });
 
