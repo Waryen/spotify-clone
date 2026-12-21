@@ -73,16 +73,14 @@ export type TrackTableReordering = {
 export type TrackColumn = "title" | "artist" | "album" | "duration";
 
 export type TrackTableSorting = {
-  /** The column the tracks are sorted by, if any. */
+  /** The column the tracks are sorted by, or will be while it is `pending`, if any. */
   column?: TrackColumn;
   order: "asc" | "desc";
   /**
-   * The tracks cannot be sorted for now. Screen readers are still told how they are, and the
-   * headers can still be reached with the keyboard.
+   * Not all the tracks have loaded: they are not sorted yet, and will be once they have. The headers
+   * still take a sort, which the table shows as waiting.
    */
-  disabled?: boolean;
-  /** Shown above the table, and read with the headers, while it is disabled. */
-  disabledReason?: string;
+  pending?: boolean;
   /** Called when the header of a column is used. */
   onSort: (column: TrackColumn) => void;
 };
@@ -235,10 +233,17 @@ const Row = memo(function Row<T extends TrackRow>({
 
 const SORT_ICONS = { asc: ArrowUp, desc: ArrowDown };
 
+/** How the tracks are sorted, or will be. */
+const describeSorting = ({ column, order, pending }: TrackTableSorting) => {
+  if (!column) return pending ? "A sort will apply once all tracks have loaded" : "";
+  const sorted = `Sorted by ${column}${order === "desc" ? " in descending order" : ""}`;
+  return pending ? `${sorted} once all tracks have loaded` : sorted;
+};
+
 type ColumnHeaderProps = {
   column: TrackColumn;
-  /** The element that says why the sorting is disabled. */
-  reasonId?: string;
+  /** The element that says how the tracks are sorted. */
+  statusId: string;
   children: string;
   sorting?: TrackTableSorting;
   /** Its width. */
@@ -250,7 +255,7 @@ type ColumnHeaderProps = {
 /** The header of a column, which sorts the tracks by it when there is a `sorting`. */
 const ColumnHeader = ({
   column,
-  reasonId,
+  statusId,
   children,
   sorting,
   className,
@@ -264,39 +269,47 @@ const ColumnHeader = ({
       </th>
     );
   }
+  // Chosen, even if it still waits for the last tracks.
   const isSorted = sorting.column === column;
+  const isWaiting = isSorted && sorting.pending;
   const Icon = isSorted ? SORT_ICONS[sorting.order] : ArrowUpDown;
   return (
     <th
       scope="col"
-      aria-sort={isSorted ? (sorting.order === "asc" ? "ascending" : "descending") : undefined}
+      aria-sort={
+        isSorted && !isWaiting ? (sorting.order === "asc" ? "ascending" : "descending") : undefined
+      }
       className={thClassName}
     >
       <button
         type="button"
-        // Not `disabled`, which would take it out of the keyboard's way and leave the reason unread.
-        aria-disabled={sorting.disabled || undefined}
-        aria-describedby={sorting.disabled ? reasonId : undefined}
-        onClick={() => {
-          if (!sorting.disabled) sorting.onSort(column);
-        }}
+        // Once sorted, `aria-sort` tells it.
+        aria-describedby={sorting.pending ? statusId : undefined}
+        onClick={() => sorting.onSort(column)}
         className={cn(
-          "group inline-flex max-w-full cursor-pointer items-center gap-1 rounded-sm py-0.5 align-middle font-semibold outline-offset-2 outline-ring transition-colors focus-visible:outline-2 not-aria-disabled:hover:text-foreground aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+          "group inline-flex max-w-full cursor-pointer items-center gap-1 rounded-sm py-0.5 align-middle font-semibold outline-offset-2 outline-ring transition-colors focus-visible:outline-2 hover:text-foreground",
           isSorted && "text-foreground",
           // The text stays against the edge of the column.
           alignEnd && "flex-row-reverse"
         )}
       >
         <span className="truncate">{children}</span>
-        <Icon
-          aria-hidden="true"
-          className={cn(
-            "size-4 shrink-0",
-            // Unsorted, it only hints at what the header can do.
-            !isSorted &&
-              "opacity-40 group-focus-visible:opacity-100 group-not-aria-disabled:group-hover:opacity-100"
-          )}
-        />
+        {isWaiting ? (
+          // The spinner goes around the order, in the room of the icon: the header keeps its size.
+          <span aria-hidden="true" className="relative grid size-4 shrink-0 place-items-center">
+            <Icon className="size-2.5" />
+            <span className="absolute inset-0 animate-spin rounded-full border border-current border-t-transparent motion-reduce:animate-none" />
+          </span>
+        ) : (
+          <Icon
+            aria-hidden="true"
+            className={cn(
+              "size-4 shrink-0",
+              // Unsorted, it only hints at what the header can do.
+              !isSorted && "opacity-40 group-hover:opacity-100 group-focus-visible:opacity-100"
+            )}
+          />
+        )}
       </button>
     </th>
   );
@@ -373,8 +386,7 @@ export const TrackTable = <T extends TrackRow>({
   reordering
 }: TrackTableProps<T>) => {
   const regionRef = useRef<HTMLDivElement>(null);
-  const reasonId = useId();
-  const reason = sorting?.disabled ? sorting.disabledReason : undefined;
+  const sortStatusId = useId();
   const bodyRef = useRef<HTMLTableSectionElement>(null);
   const scroller = useScroller(regionRef);
   const [scrollMargin, setScrollMargin] = useState(0);
@@ -598,9 +610,16 @@ export const TrackTable = <T extends TrackRow>({
 
   return (
     <div className="flex flex-col gap-2">
-      {reason && (
-        <p id={reasonId} className="text-sm text-muted-foreground">
-          {reason}
+      {sorting && (
+        // Screen readers are told when a sort is chosen, and when it applies. Always there before its
+        // text, or they could miss it. Seen as long as the tracks load, even before a sort is chosen:
+        // appearing then, it would push the header away from the pointer.
+        <p
+          id={sortStatusId}
+          aria-live="polite"
+          className={sorting.pending ? "text-sm text-muted-foreground" : "sr-only"}
+        >
+          {describeSorting(sorting)}
         </p>
       )}
       <div
@@ -625,21 +644,21 @@ export const TrackTable = <T extends TrackRow>({
               </th>
               <ColumnHeader
                 column="title"
-                reasonId={reason && reasonId}
+                statusId={sortStatusId}
                 sorting={sorting}
                 className="w-2/5"
               >
                 Title
               </ColumnHeader>
-              <ColumnHeader column="artist" reasonId={reason && reasonId} sorting={sorting}>
+              <ColumnHeader column="artist" statusId={sortStatusId} sorting={sorting}>
                 Artist
               </ColumnHeader>
-              <ColumnHeader column="album" reasonId={reason && reasonId} sorting={sorting}>
+              <ColumnHeader column="album" statusId={sortStatusId} sorting={sorting}>
                 Album
               </ColumnHeader>
               <ColumnHeader
                 column="duration"
-                reasonId={reason && reasonId}
+                statusId={sortStatusId}
                 sorting={sorting}
                 className="w-24"
                 alignEnd

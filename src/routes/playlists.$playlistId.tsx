@@ -51,10 +51,10 @@ const PlaylistTracks = ({ playlist }: { playlist: Playlist }) => {
   const navigate = useNavigate({ from: Route.fullPath });
 
   // Only once every track is in: sorting those loaded so far would move the rows at each page.
-  const shownSort = isComplete ? sort : undefined;
+  const appliedSort = isComplete ? sort : undefined;
   const sortedTracks = useMemo(
-    () => sortTracks(tracks, { sort: shownSort, order }),
-    [tracks, shownSort, order]
+    () => sortTracks(tracks, { sort: appliedSort, order }),
+    [tracks, appliedSort, order]
   );
   const onSort = useCallback(
     (column: TrackSort) =>
@@ -145,10 +145,9 @@ const PlaylistTracks = ({ playlist }: { playlist: Playlist }) => {
         tracks={sortedTracks}
         action={action}
         sorting={{
-          column: shownSort,
+          column: sort,
           order,
-          disabled: !isComplete,
-          disabledReason: "The tracks can be sorted once they have all loaded.",
+          pending: !isComplete,
           onSort
         }}
         // Only in the playlist's own order, among the tracks loaded so far.

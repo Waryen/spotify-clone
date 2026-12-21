@@ -21,8 +21,8 @@ const row = (page: Page, name: string) => main(page).getByRole("row", { name: ne
 const menuButton = (page: Page, name: string) =>
   main(page).getByRole("button", { name: `More options for ${name}` });
 const toasts = (page: Page) => page.getByRole("region", { name: /notifications/i });
-/** Read by screen readers as it changes. */
-const announcement = (page: Page) => main(page).locator("[aria-live=polite]");
+/** Read by screen readers as it changes. After the table: the one before it is about the sort. */
+const announcement = (page: Page) => main(page).locator("[aria-live=polite]").last();
 
 interface Move {
   range_start: number;

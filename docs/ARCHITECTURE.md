@@ -43,7 +43,9 @@ expose a public API that other layers must go through.
 - Exception: when a feature needs a whole list to decide what it shows (e.g. which search results
   a playlist already contains, as Spotify has no endpoint to check it), it may load the list's
   remaining pages in the background, one at a time, once the first one is shown. While they load,
-  it shows so and disables what depends on them; if a page fails, it shows an error with a retry.
+  it shows so, and what depends on them is either disabled or deferred: the user's choice is accepted,
+  shown as waiting, and applied once they are all in. If a page fails, it shows an error with a retry,
+  and what was deferred keeps waiting.
 
 ## Design system
 
