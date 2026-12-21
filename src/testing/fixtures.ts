@@ -8,7 +8,7 @@ import type {
 } from "@/services/spotify/responses";
 
 /**
- * What Spotify answers in the tests, unit and end-to-end alike. Each factory returns a valid
+ * What Spotify answers in the end-to-end tests. Each factory returns a valid
  * response, and a test overrides only the fields it is about.
  */
 

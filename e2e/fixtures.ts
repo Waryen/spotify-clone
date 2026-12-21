@@ -12,7 +12,7 @@ export const TOKEN_URL = "https://accounts.spotify.com/api/token";
  * End-to-end tests run against a mocked Spotify API with a pre-authenticated session
  * (docs/ARCHITECTURE.md, Testing). Every page starts with a stored token that does not
  * expire during the test, and no request reaches the real Spotify servers. The API answers
- * with the same handlers as in the unit tests, which a test overrides with `page.route`.
+ * with the handlers of src/testing, which a test overrides with `page.route`.
  * A call that nothing answers fails the test, even if the app handles the error.
  */
 export const test = base.extend({

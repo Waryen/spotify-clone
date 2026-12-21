@@ -150,3 +150,97 @@ for (const [id, name] of [
     await expect(opener(page)).toHaveCount(0);
   });
 }
+
+test("cancelled changes are forgotten, and unchanged details are not sent", async ({ page }) => {
+  await mockLibrary(page);
+  const bodies = await mockEdit(page);
+  await page.goto("/playlists/p1");
+
+  await opener(page).click();
+  await nameField(page).fill("Rock");
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(heading(page)).toHaveText("Mix");
+
+  await opener(page).click();
+  await expect(nameField(page)).toHaveValue("Mix");
+  await expect(descriptionField(page)).toHaveValue("Old songs");
+  await dialog(page).getByRole("button", { name: "Save" }).click();
+
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(opener(page)).toBeFocused();
+  await expect(heading(page)).toHaveText("Mix");
+
+  // Requests arrive in order: a stray one would come before this edit.
+  await opener(page).click();
+  await nameField(page).fill("Rock");
+  await nameField(page).press("Enter");
+  await expect(toasts(page)).toContainText("Rock saved");
+  expect(bodies).toEqual([{ name: "Rock", description: "Old songs" }]);
+});
+
+test("a click outside closes the dialog, but a click on a toast does not", async ({ page }) => {
+  await mockLibrary(page);
+  await failRequest(page, "PUT", MIX_URL);
+  await page.goto("/playlists/p1");
+  await opener(page).click();
+  await nameField(page).fill("Rock");
+  await nameField(page).press("Enter");
+  const toast = toasts(page).getByText("Could not save the details of Mix");
+  await expect(toast).toBeVisible();
+
+  await opener(page).click();
+  await toast.click();
+  await expect(dialog(page)).toBeVisible();
+
+  await page.mouse.click(5, 5);
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test("the toasts can be reached with the keyboard", async ({ page }) => {
+  await mockLibrary(page);
+  await failRequest(page, "PUT", MIX_URL);
+  await page.goto("/playlists/p1");
+  await opener(page).click();
+  await nameField(page).fill("Rock");
+  await nameField(page).press("Enter");
+  await expect(toasts(page)).toContainText("Could not save the details of Mix");
+
+  await page.keyboard.press("Alt+KeyT");
+
+  await expect(toasts(page).locator(":focus")).toHaveCount(1);
+});
+
+test("edits are sent one after the other, and a later one is kept when an earlier fails", async ({
+  page
+}) => {
+  await mockLibrary(page);
+  const bodies: unknown[] = [];
+  const firstAnswer = Promise.withResolvers<void>();
+  await page.route(MIX_URL, async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    bodies.push(route.request().postDataJSON());
+    if (bodies.length > 1) return route.fulfill({ status: 200 });
+    await firstAnswer.promise;
+    return route.fulfill({ status: 500, json: { error: { status: 500, message: "Oops" } } });
+  });
+  await page.goto("/playlists/p1");
+
+  for (const name of ["Rock", "Jazz"]) {
+    await opener(page).click();
+    await nameField(page).fill(name);
+    await nameField(page).press("Enter");
+    await expect(heading(page)).toHaveText(name);
+  }
+  expect(bodies).toEqual([{ name: "Rock", description: "Old songs" }]);
+
+  firstAnswer.resolve();
+
+  await expect(toasts(page)).toContainText("Jazz saved");
+  await expect(heading(page)).toHaveText("Jazz");
+  await expect(libraryLinks(page)).toHaveText([/^Jazz/, /^Focus/, /^Team/]);
+  expect(bodies).toEqual([
+    { name: "Rock", description: "Old songs" },
+    { name: "Jazz", description: "Old songs" }
+  ]);
+});

@@ -38,17 +38,6 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
 
-  unit:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npm run coverage
-
   # Playwright starts the dev server itself (playwright.config.ts).
   e2e:
     runs-on: ubuntu-latest

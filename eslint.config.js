@@ -39,8 +39,6 @@ export default defineConfig(
   {
     // The layers of docs/ARCHITECTURE.md: dependencies only flow downward.
     files: ["src/**/*.{ts,tsx}"],
-    // Tests may set up whatever they need.
-    ignores: ["src/**/*.test.{ts,tsx}", "src/setupTests.ts"],
     plugins: { boundaries },
     settings: {
       "import/resolver": { typescript: true },
@@ -88,7 +86,7 @@ export default defineConfig(
             { from: { element: { type: "services" } }, allow: to("types") },
             { from: { element: { type: "store" } }, allow: [to("types"), featureApi] },
             {
-              // Test helpers. Only tests may import them.
+              // The mocks of Spotify. Only the end-to-end tests, in e2e/, may import them.
               from: { element: { type: "testing" } },
               allow: [
                 { to: { file: { categories: "app" } } },

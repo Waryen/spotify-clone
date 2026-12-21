@@ -95,9 +95,6 @@ The page will reload if you make edits.
 
 | Command                | Description                                     |
 | ---------------------- | ----------------------------------------------- |
-| `npm test`             | Run the unit tests with Vitest, in watch mode   |
-| `npm run test:run`     | Run the unit tests once                         |
-| `npm run coverage`     | Run the unit tests once and report the coverage |
 | `npm run e2e`          | Run the end-to-end tests with Playwright        |
 | `npm run lint`         | Lint the code with ESLint                       |
 | `npm run typecheck`    | Check the types with TypeScript                 |
@@ -114,6 +111,6 @@ with `npx playwright install chromium`. To use a Chromium that is already instal
 `E2E_CHROMIUM_PATH` to its executable.
 
 They need no Spotify account: the fixtures in `e2e/fixtures.ts` start each page with a stored token
-and answer the Spotify API with the handlers the unit tests use too (`src/testing`). A test overrides
-them with `page.route`, or with the helpers for an expired token or a failed request. A test that
-leaves a call to Spotify unmocked fails.
+and answer the Spotify API with the handlers in `src/testing`. A test overrides them with
+`page.route`, or with the helpers for an expired token or a failed request. A test that leaves a
+call to Spotify unmocked fails.

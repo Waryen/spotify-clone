@@ -3,9 +3,9 @@
 ## Branching strategy
 
 - Commit and push directly to `main`: no feature branches, no pull requests.
-- CI must remain green: run lint, type check, unit and end-to-end tests locally before pushing
-  (`npm run lint`, `npm run typecheck`, `npx vitest run`, `npm run e2e`), and fix a broken build
-  before anything else.
+- CI must remain green: run lint, type check and end-to-end tests locally before pushing
+  (`npm run lint`, `npm run typecheck`, `npm run e2e`), and fix a broken build before anything
+  else.
 
 ## Commit convention
 

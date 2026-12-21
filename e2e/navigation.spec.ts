@@ -81,3 +81,22 @@ test("a new page starts at the top, and going back restores the scroll position"
   await page.goBack();
   await expect.poll(scrollTop).toBe(20);
 });
+
+test("a page that fails to load is replaced by an error, and can be loaded again", async ({
+  page
+}) => {
+  let isBroken = true;
+  // The code-split component of the playlist page, as the Vite dev server serves it.
+  await page.route(/\/src\/routes\/playlists\.\$playlistId\.tsx\?.*tsr-split/, (route) =>
+    isBroken ? route.abort() : route.fallback()
+  );
+  await page.goto("/playlists/p1");
+
+  await expect(page.getByRole("alert")).toContainText("Something went wrong");
+  await expect(page.getByRole("complementary", { name: "Your Library" })).toBeVisible();
+
+  isBroken = false;
+  await page.getByRole("button", { name: "Try again" }).press("Enter");
+
+  await expect(page.getByRole("heading", { level: 1, name: "Mix" })).toBeVisible();
+});

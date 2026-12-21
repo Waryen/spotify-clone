@@ -125,3 +125,40 @@ test("closing the dialog creates nothing and gives the focus back", async ({ pag
   await expect(items(page)).toHaveCount(2);
   expect(bodies).toEqual([]);
 });
+
+test("several playlists are created at the same time, even with the same name", async ({
+  page
+}) => {
+  const confirmations = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  let created = 0;
+  await page.route(PLAYLISTS_URL, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const id = `new-${++created}`;
+    await confirmations[created - 1].promise;
+    await route.fulfill({
+      status: 201,
+      json: createPlaylistResponse({ id, description: null, ...route.request().postDataJSON() })
+    });
+  });
+  await page.route(/^https:\/\/api\.spotify\.com\/v1\/playlists\/new-\d\/items\?/, (route) =>
+    route.fulfill({ json: createPage([]) })
+  );
+  await page.goto("/");
+
+  for (const count of [3, 4]) {
+    await opener(page).click();
+    await nameField(page).fill("Rock");
+    await nameField(page).press("Enter");
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(items(page)).toHaveCount(count);
+  }
+  await expect(items(page)).toHaveText([/^Rock/, /^Rock/, /^Mix/, /^Focus/]);
+
+  confirmations[1].resolve();
+  await expect(page).toHaveURL("/playlists/new-2");
+  confirmations[0].resolve();
+  await expect(page).toHaveURL("/playlists/new-1");
+
+  await expect(items(page)).toHaveText([/^Rock/, /^Rock/, /^Mix/, /^Focus/]);
+  await expect(items(page).getByRole("link", { name: /^Rock/ })).toHaveCount(2);
+});

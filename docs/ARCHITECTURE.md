@@ -5,7 +5,7 @@ High-level rules every change in this codebase must follow.
 ## Stack
 
 React (function components), TypeScript, Redux Toolkit, redux-saga, TanStack Router,
-Tailwind CSS with Radix primitives, Vite and Vitest.
+Tailwind CSS with Radix primitives, Vite and Playwright.
 
 ## Layers
 
@@ -54,14 +54,13 @@ expose a public API that other layers must go through.
 
 ## Testing
 
-- Critical paths and user flows are covered by end-to-end tests with Playwright: every required
-  feature, plus optimistic rollback, token refresh and URL-driven navigation.
+- The project is tested with end-to-end tests only, written with Playwright: no unit tests are
+  added. They cover every user flow, plus optimistic rollback, token refresh, URL-driven
+  navigation and the errors a user sees when Spotify fails.
 - End-to-end tests run against a mocked Spotify API with a pre-authenticated session, so they are
   deterministic and independent of a real account. They live in `e2e/` and import `test` and
   `expect` from `e2e/fixtures.ts`, which provides that session and refuses unmocked API calls.
-- Everything else is covered by unit tests with Vitest, focused on logic: state, side effects,
-  API mapping and interactive design system components. Purely presentational code needs no tests.
-- Unit and end-to-end tests mock Spotify with the same fixtures and `msw` handlers, in
-  `src/testing`. Unit tests render components with its `renderWithProviders`.
-- CI runs lint and format check, type check, unit and end-to-end tests in parallel on every push to
+- They mock Spotify with the fixtures and `msw` handlers in `src/testing`, and override them with
+  `page.route` where a test needs another answer.
+- CI runs lint and format check, type check and end-to-end tests in parallel on every push to
   `main`.

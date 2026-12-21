@@ -14,9 +14,9 @@ import {
 const API = "https://api.spotify.com/v1";
 
 /**
- * The default answers of the Spotify API, for Vitest (`server.ts`) and Playwright
- * (`e2e/fixtures.ts`). They keep no state: a change succeeds but does not affect later reads.
- * The accounts service has none, so a test that logs in or refreshes a token says so.
+ * The default answers of the Spotify API, for the end-to-end tests (`e2e/fixtures.ts`). They keep
+ * no state: a change succeeds but does not affect later reads. The accounts service has none, so a
+ * test that logs in or refreshes a token says so.
  */
 export const handlers = [
   http.get(`${API}/me`, () => HttpResponse.json(USER)),

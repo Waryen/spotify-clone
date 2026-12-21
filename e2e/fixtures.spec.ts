@@ -12,7 +12,7 @@ const callSpotify = (page: Page, url: string) =>
     return { status: response.status, body: await response.json() };
   }, url);
 
-test("Spotify answers with the fixtures of the unit tests", async ({ page }) => {
+test("Spotify answers with the fixtures of src/testing", async ({ page }) => {
   await page.goto("/");
 
   const { status, body } = await callSpotify(page, `${API}/me/playlists?limit=50&offset=0`);

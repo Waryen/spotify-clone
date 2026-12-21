@@ -142,3 +142,54 @@ test("going back to System follows the system theme again, after a reload too", 
   await expect(page.locator("body")).toHaveCSS("background-color", BACKGROUNDS.dark);
   expect(await themeColor(page)).toBe(BACKGROUND_COLORS.dark);
 });
+
+test("a saved value that is not a theme is ignored", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("theme", "purple"));
+  await page.emulateMedia({ colorScheme: "dark" });
+
+  await page.goto("/");
+
+  await expect(themeSwitch(page)).toHaveAccessibleName("Theme: System");
+  await expect(page.locator("body")).toHaveCSS("background-color", BACKGROUNDS.dark);
+});
+
+test("a theme chosen in another tab is followed", async ({ page, context }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  await expect(themeSwitch(page)).toHaveAccessibleName("Theme: System");
+
+  // A page of the same origin that makes no call to Spotify.
+  const otherTab = await context.newPage();
+  await otherTab.goto("/robots.txt");
+  await otherTab.evaluate(() => localStorage.setItem("theme", "dark"));
+
+  await expect(themeSwitch(page)).toHaveAccessibleName("Theme: Dark");
+  await expect(page.locator("body")).toHaveCSS("background-color", BACKGROUNDS.dark);
+
+  await otherTab.evaluate(() => localStorage.removeItem("theme"));
+
+  await expect(themeSwitch(page)).toHaveAccessibleName("Theme: System");
+  await expect(page.locator("body")).toHaveCSS("background-color", BACKGROUNDS.light);
+});
+
+test("a theme is still applied when the browser cannot save it", async ({ page }) => {
+  await page.addInitScript(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "theme") throw new DOMException("The storage is blocked", "SecurityError");
+      return setItem.call(this, key, value);
+    };
+  });
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+
+  await chooseTheme(page, "dark");
+
+  await expect(themeSwitch(page)).toHaveAccessibleName("Theme: Dark");
+  await expect(page.locator("body")).toHaveCSS("background-color", BACKGROUNDS.dark);
+
+  await page.reload();
+
+  await expect(themeSwitch(page)).toHaveAccessibleName("Theme: System");
+  await expect(page.locator("body")).toHaveCSS("background-color", BACKGROUNDS.light);
+});

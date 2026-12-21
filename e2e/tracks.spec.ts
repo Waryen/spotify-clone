@@ -261,3 +261,45 @@ test("a playlist that is not in the library is not found", async ({ page }) => {
     main(page).getByRole("heading", { level: 1, name: "Playlist not found" })
   ).toBeVisible();
 });
+
+test("a description Spotify sends as HTML is shown as plain text", async ({ page }) => {
+  await page.route(PLAYLISTS_URL, (route) =>
+    route.fulfill({
+      json: createPage([
+        createPlaylistResponse({
+          id: "p1",
+          name: "Mix",
+          description: 'Rock &amp; roll, it&#x27;s <a href="https://example.com">here</a>'
+        })
+      ])
+    })
+  );
+
+  await page.goto("/playlists/p1");
+
+  await expect(main(page)).toContainText("Rock & roll, it's here");
+  await expect(main(page).getByRole("link", { name: "here" })).toHaveCount(0);
+});
+
+test("a local file is listed, with no cover, among the tracks", async ({ page }) => {
+  const localFile = createTrack({
+    // A local file has no Spotify id or link.
+    id: null,
+    uri: "spotify:local:Ada:Album:Local+song:10",
+    name: "Local song",
+    external_urls: {},
+    album: { name: "Album", images: [] }
+  });
+  await page.route(ITEMS_URL, (route) =>
+    route.fulfill({
+      json: createPage([localFile, createTrack({ name: "Spotify song" })].map(createPlaylistItem))
+    })
+  );
+
+  await page.goto("/playlists/p1");
+
+  await expect(titles(page)).toHaveText(["Local song", "Spotify song"]);
+  const rows = main(page).getByRole("table", { name: "Tracks of Mix" }).getByRole("row");
+  await expect(rows.nth(1).locator("svg")).toBeVisible();
+  await expect(rows.nth(1).locator("img")).toHaveCount(0);
+});
