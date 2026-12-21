@@ -40,5 +40,5 @@ body:
       label: Definition of done
       options:
         - label: Root cause described in the issue
-        - label: Regression test added that fails before the fix
-        - label: Lint, type check and tests pass; CI is green on `main`
+        - label: End-to-end regression test added that fails before the fix
+        - label: Lint, type check and end-to-end tests pass; CI is green on `main`

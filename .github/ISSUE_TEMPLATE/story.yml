@@ -33,6 +33,6 @@ body:
     attributes:
       label: Definition of done
       options:
-        - label: Acceptance criteria met and covered by unit and end-to-end tests
+        - label: Acceptance criteria met and covered by end-to-end tests
         - label: Works in light and dark themes and is accessible (keyboard, screen reader)
-        - label: Lint, type check and tests pass; CI is green on `main`
+        - label: Lint, type check and end-to-end tests pass; CI is green on `main`

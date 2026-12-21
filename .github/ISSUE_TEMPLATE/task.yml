@@ -38,4 +38,4 @@ body:
       label: Definition of done
       options:
         - label: Every to-do item is complete
-        - label: Lint, type check and tests pass; CI is green on `main`
+        - label: Lint, type check and end-to-end tests pass; CI is green on `main`
