@@ -57,4 +57,16 @@ describe("TrackTable", () => {
     expect(screen.getByRole("columnheader", { name: "Remove" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Remove Song" })).toBeInTheDocument();
   });
+
+  it("only renders the rows of the tracks that were added", () => {
+    const tracks = [track, { ...track, id: "t2", name: "Other" }];
+    const action = { label: "Add", render: vi.fn(({ name }: typeof track) => name) };
+    const { rerender } = render(<TrackTable label="Tracks" tracks={tracks} action={action} />);
+    action.render.mockClear();
+
+    const added = { ...track, id: "t3", name: "New" };
+    rerender(<TrackTable label="Tracks" tracks={[...tracks, added]} action={action} />);
+
+    expect(action.render.mock.calls).toEqual([[added]]);
+  });
 });

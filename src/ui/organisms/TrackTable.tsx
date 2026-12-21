@@ -1,4 +1,4 @@
-import { ReactNode } from "react";
+import { memo, ReactNode } from "react";
 
 import { Cover } from "../atoms/Cover";
 import { Skeleton } from "../atoms/Skeleton";
@@ -17,15 +17,45 @@ export type TrackTableProps<T extends TrackRow> = {
   /** Read by screen readers. */
   label: string;
   tracks: T[];
-  /** A last column, with something to do with each track. */
-  action?: { label: string; render: (track: T) => ReactNode };
+  /**
+   * A last column, with something to do with each track. Keep the same object between renders,
+   * e.g. with `useMemo`: a new one renders every row again. Make a new one only when what `render`
+   * shows changes, or the rows keep showing the old one.
+   */
+  action?: TrackAction<T>;
 };
+
+type TrackAction<T extends TrackRow> = { label: string; render: (track: T) => ReactNode };
 
 /** Formats a duration as `m:ss`. */
 const formatDuration = (durationMs: number) => {
   const seconds = Math.floor(durationMs / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 };
+
+type RowProps<T extends TrackRow> = { track: T; position: number; action?: TrackAction<T> };
+
+/**
+ * One track. Memoized: when a page of tracks is added, those already shown keep their props and
+ * do not render again.
+ */
+const Row = memo(function Row<T extends TrackRow>({ track, position, action }: RowProps<T>) {
+  return (
+    <tr className="transition-colors hover:bg-muted [&>*]:p-2">
+      <td className="text-center tabular-nums">{position}</td>
+      <th scope="row" className="font-semibold text-foreground">
+        <div className="flex items-center gap-3">
+          <Cover imageUrl={track.imageUrl} size="sm" />
+          <span className="truncate">{track.name}</span>
+        </div>
+      </th>
+      <td className="truncate">{track.artists.join(", ")}</td>
+      <td className="truncate">{track.album}</td>
+      <td className="text-right tabular-nums">{formatDuration(track.durationMs)}</td>
+      {action && <td className="text-right">{action.render(track)}</td>}
+    </tr>
+  );
+}) as <T extends TrackRow>(props: RowProps<T>) => ReactNode;
 
 /** A list of tracks, in the given order. On small screens it scrolls sideways. */
 export const TrackTable = <T extends TrackRow>({ label, tracks, action }: TrackTableProps<T>) => (
@@ -61,19 +91,7 @@ export const TrackTable = <T extends TrackRow>({ label, tracks, action }: TrackT
       <tbody className="text-muted-foreground">
         {tracks.map((track, index) => (
           // A playlist can contain the same track several times, so only the position is unique.
-          <tr key={index} className="transition-colors hover:bg-muted [&>*]:p-2">
-            <td className="text-center tabular-nums">{index + 1}</td>
-            <th scope="row" className="font-semibold text-foreground">
-              <div className="flex items-center gap-3">
-                <Cover imageUrl={track.imageUrl} size="sm" />
-                <span className="truncate">{track.name}</span>
-              </div>
-            </th>
-            <td className="truncate">{track.artists.join(", ")}</td>
-            <td className="truncate">{track.album}</td>
-            <td className="text-right tabular-nums">{formatDuration(track.durationMs)}</td>
-            {action && <td className="text-right">{action.render(track)}</td>}
-          </tr>
+          <Row key={index} track={track} position={index + 1} action={action} />
         ))}
       </tbody>
     </table>
