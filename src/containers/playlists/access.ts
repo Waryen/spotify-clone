@@ -14,3 +14,10 @@ export const accessTo = (playlist: Playlist | undefined, userId: string | undefi
   const isEditable = playlist.isCollaborative || playlist.ownerId === userId;
   return isEditable ? PlaylistAccess.EDITABLE : PlaylistAccess.READ_ONLY;
 };
+
+/**
+ * Whether the user may rename the playlist and change its description. Unlike its tracks, only its
+ * owner may, even when it is collaborative.
+ */
+export const canEditDetails = (playlist: Playlist | undefined, userId: string | undefined) =>
+  playlist !== undefined && userId !== undefined && playlist.ownerId === userId;

@@ -9,7 +9,8 @@ import {
   getPlaylists,
   getPlaylistTracks,
   removeTracks,
-  searchTracks
+  searchTracks,
+  updatePlaylist
 } from ".";
 
 const API = "https://api.spotify.com/v1";
@@ -156,6 +157,34 @@ describe("createPlaylist", () => {
     const requests = mockSpotify(() => ({ status: 201, data: playlistResponse }));
 
     await createPlaylist({ name: "Mix", description: "One \n\ntwo\r\nthree\n" });
+
+    expect(JSON.parse(requests[0].body!).description).toBe("One two three");
+  });
+});
+
+describe("updatePlaylist", () => {
+  it("changes the name and the description of a playlist", async () => {
+    const requests = mockSpotify(() => ({ status: 200 }));
+
+    await expect(
+      updatePlaylist("p/1", { name: "Mix", description: "My mix" })
+    ).resolves.toBeUndefined();
+    expect(requests[0]).toMatchObject({ method: "PUT", url: `${API}/playlists/p%2F1` });
+    expect(JSON.parse(requests[0].body!)).toEqual({ name: "Mix", description: "My mix" });
+  });
+
+  it("sends an empty description, which clears it", async () => {
+    const requests = mockSpotify(() => ({ status: 200 }));
+
+    await updatePlaylist("p1", { name: "Mix", description: "" });
+
+    expect(JSON.parse(requests[0].body!)).toEqual({ name: "Mix", description: "" });
+  });
+
+  it("puts the description on one line, as when creating a playlist", async () => {
+    const requests = mockSpotify(() => ({ status: 200 }));
+
+    await updatePlaylist("p1", { name: "Mix", description: "One \n\ntwo\r\nthree\n" });
 
     expect(JSON.parse(requests[0].body!).description).toBe("One two three");
   });

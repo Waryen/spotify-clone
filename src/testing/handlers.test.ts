@@ -6,7 +6,8 @@ import {
   getPlaylists,
   getPlaylistTracks,
   removeTracks,
-  searchTracks
+  searchTracks,
+  updatePlaylist
 } from "@/services/spotify";
 
 import { PLAYLISTS, TRACKS, USER } from "./fixtures";
@@ -38,5 +39,6 @@ describe("the default handlers", () => {
     });
     await expect(addTracks("p1", [TRACKS[0].uri])).resolves.toBeUndefined();
     await expect(removeTracks("p1", [TRACKS[0].uri])).resolves.toBeUndefined();
+    await expect(updatePlaylist("p1", { name: "Mix", description: "" })).resolves.toBeUndefined();
   });
 });

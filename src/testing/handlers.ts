@@ -26,6 +26,7 @@ export const handlers = [
     const playlist = createPlaylistResponse({ id: "new-playlist", name, description });
     return HttpResponse.json(playlist, { status: 201 });
   }),
+  http.put(`${API}/playlists/:playlistId`, () => new HttpResponse(null, { status: 200 })),
   http.get(`${API}/playlists/:playlistId/items`, () =>
     HttpResponse.json(createPage(TRACKS.map(createPlaylistItem)))
   ),

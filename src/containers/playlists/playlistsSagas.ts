@@ -10,7 +10,9 @@ import {
   getPlaylistTracks,
   removeTracks,
   SessionExpiredError,
-  SpotifyError
+  SpotifyError,
+  toPlaylistDescription,
+  updatePlaylist
 } from "@/services/spotify";
 import {
   getErrorMessage,
@@ -23,6 +25,7 @@ import type { Playlist, Track } from "@/types/models";
 import { RequestStatus } from "@/types/requests";
 
 import {
+  selectHasEarlierEdit,
   selectIsAdding,
   selectIsFetchingFrom,
   selectIsRemovingFrom,
@@ -36,7 +39,12 @@ import {
   creationConfirmed,
   creationFailed,
   creationStarted,
+  editConfirmed,
+  editFailed,
+  editPlaylistDetails,
+  editStarted,
   loadPlaylists,
+  type PendingDetailsEdit,
   playlistsFailed,
   playlistsLoaded,
   removeTrackFromPlaylist
@@ -93,6 +101,39 @@ function* openNewPlaylistSaga(
   { payload }: ReturnType<typeof creationConfirmed>
 ): SagaIterator<void> {
   yield call(history.push, `/playlists/${encodeURIComponent(payload.playlist.id)}`);
+}
+
+/**
+ * Waits until Spotify has answered the earlier edits of the playlist, so that it keeps the last
+ * one, as the app shows.
+ */
+function* settleEarlierEditsSaga({ playlistId, key }: PendingDetailsEdit): SagaIterator<void> {
+  while (yield select(selectHasEarlierEdit, playlistId, key)) {
+    yield take([editConfirmed.type, editFailed.type]);
+  }
+}
+
+function* editDetailsSaga({ payload }: ReturnType<typeof editPlaylistDetails>): SagaIterator<void> {
+  const key: string = yield call(nanoid);
+  const edit: PendingDetailsEdit = {
+    ...payload,
+    description: toPlaylistDescription(payload.description),
+    key
+  };
+  // What the user saw before this edit.
+  const playlist: Playlist | undefined = yield select(selectPlaylist, edit.playlistId);
+  const oldName = playlist?.name ?? "the playlist";
+  yield call(optimisticUpdate<void>, {
+    apply: editStarted(edit),
+    request: function* () {
+      yield call(settleEarlierEditsSaga, edit);
+      yield call(updatePlaylist, edit.playlistId, edit);
+    },
+    commit: () => editConfirmed(edit),
+    rollback: editFailed(key),
+    successMessage: `${edit.name} saved`,
+    errorMessage: `Could not save the details of ${oldName}`
+  });
 }
 
 function* tracksErrorSaga(error: unknown): SagaIterator<void> {
@@ -244,6 +285,7 @@ export default function* playlistsSaga(history: RouterHistory): SagaIterator<voi
   yield takeLeading(loadPlaylists.type, loadPlaylistsSaga);
   yield takeEvery(createPlaylist.type, createPlaylistSaga);
   yield takeEvery(creationConfirmed.type, openNewPlaylistSaga, history);
+  yield takeEvery(editPlaylistDetails.type, editDetailsSaga);
   yield takeEvery(addTrackToPlaylist.type, addTrackSaga);
   yield takeEvery(removeTrackFromPlaylist.type, removeTrackSaga);
   // Only the open playlist matters.

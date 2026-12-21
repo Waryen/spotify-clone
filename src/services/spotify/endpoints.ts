@@ -19,7 +19,8 @@ const SEARCH_LIMIT = 10;
 /** Spotify does not return search results past this one. */
 const SEARCH_MAX_RESULTS = 1000;
 
-const itemsUrl = (playlistId: string) => `/playlists/${encodeURIComponent(playlistId)}/items`;
+const playlistUrl = (playlistId: string) => `/playlists/${encodeURIComponent(playlistId)}`;
+const itemsUrl = (playlistId: string) => `${playlistUrl(playlistId)}/items`;
 
 export const getCurrentUser = async (): Promise<User> =>
   toUser(await request<UserResponse>({ url: "/me" }));
@@ -45,17 +46,35 @@ export interface NewPlaylist {
   description?: string;
 }
 
-/** Spotify does not accept line breaks in a description. */
-const toOneLine = (text: string) => text.replace(/\s*[\r\n]+\s*/g, " ").trim();
+/** The description as Spotify keeps it: it does not accept line breaks. */
+export const toPlaylistDescription = (text: string) => text.replace(/\s*[\r\n]+\s*/g, " ").trim();
 
 export const createPlaylist = async ({ name, description }: NewPlaylist): Promise<Playlist> =>
   toPlaylist(
     await request<PlaylistResponse>({
       method: "POST",
       url: "/me/playlists",
-      data: { name, description: toOneLine(description ?? "") || undefined }
+      data: { name, description: toPlaylistDescription(description ?? "") || undefined }
     })
   );
+
+export interface PlaylistDetails {
+  name: string;
+  /** Empty to remove it. */
+  description: string;
+}
+
+/** Renames a playlist and changes its description. Only its owner may. */
+export const updatePlaylist = async (
+  playlistId: string,
+  { name, description }: PlaylistDetails
+): Promise<void> => {
+  await request({
+    method: "PUT",
+    url: playlistUrl(playlistId),
+    data: { name, description: toPlaylistDescription(description) }
+  });
+};
 
 /** The tracks of a playlist, without its podcast episodes and unavailable items. */
 export const getPlaylistTracks = async (

@@ -2,16 +2,34 @@ import { createSelector } from "@reduxjs/toolkit";
 
 import type { RootState } from "@/store/store";
 import { hasMorePages } from "@/store/toolkit";
-import type { Track } from "@/types/models";
+import type { Playlist, Track } from "@/types/models";
 import { RequestStatus } from "@/types/requests";
 
 export const selectPlaylistsList = (state: RootState) => state.playlists;
-export const selectPlaylists = (state: RootState) => state.playlists.items;
+
+/** The playlists of the library, each with the last details the user gave it. */
+export const selectPlaylists = createSelector(
+  [(state: RootState) => state.playlists.items, (state: RootState) => state.playlists.pendingEdits],
+  (playlists, edits): Playlist[] => {
+    if (edits.length === 0) return playlists;
+    const lastEdits = new Map(edits.map((edit) => [edit.playlistId, edit]));
+    return playlists.map((playlist) => {
+      const edit = lastEdits.get(playlist.id);
+      return edit ? { ...playlist, name: edit.name, description: edit.description } : playlist;
+    });
+  }
+);
 export const selectPlaylistsInCreation = (state: RootState) => state.playlists.inCreation;
 export const selectPlaylistsStatus = (state: RootState) => state.playlists.status;
 export const selectHasMorePlaylists = (state: RootState) => hasMorePages(state.playlists);
 export const selectPlaylist = (state: RootState, playlistId: string) =>
-  state.playlists.items.find(({ id }) => id === playlistId);
+  selectPlaylists(state).find(({ id }) => id === playlistId);
+
+/** Whether an edit of the playlist made before this one waits for Spotify. */
+export const selectHasEarlierEdit = (state: RootState, playlistId: string, key: string) => {
+  const edits = state.playlists.pendingEdits.filter((edit) => edit.playlistId === playlistId);
+  return edits.length > 0 && edits[0].key !== key;
+};
 
 export const selectTracksList = (state: RootState) => state.playlistTracks;
 

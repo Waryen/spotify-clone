@@ -1,4 +1,4 @@
-export { PlaylistAccess } from "./access";
+export { canEditDetails, PlaylistAccess } from "./access";
 export { default as playlistsSaga } from "./playlistsSagas";
 export {
   selectAddedUris,
@@ -11,6 +11,7 @@ export {
 export {
   addTrackToPlaylist,
   createPlaylist,
+  editPlaylistDetails,
   loadPlaylists,
   default as playlistsReducer,
   removeTrackFromPlaylist
@@ -32,8 +33,10 @@ export {
   default as playlistTracksReducer
 } from "./tracksSlice";
 export { useCreatePlaylist } from "./useCreatePlaylist";
+export { useDetailsEditing } from "./useDetailsEditing";
 export { usePlaylist } from "./usePlaylist";
 export { usePlaylists } from "./usePlaylists";
 export { usePlaylistTracks } from "./usePlaylistTracks";
 export { useTrackAdditions } from "./useTrackAdditions";
 export { useTrackRemovals } from "./useTrackRemovals";
+export type { PlaylistDetails } from "@/services/spotify";

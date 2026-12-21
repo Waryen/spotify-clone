@@ -9,6 +9,7 @@ import {
   sortTracks,
   TRACK_SORTS,
   type TrackSort,
+  useDetailsEditing,
   usePlaylist,
   usePlaylistTracks,
   useTrackRemovals
@@ -27,6 +28,7 @@ import {
   TrackTableSkeleton
 } from "@/ui";
 
+import { EditPlaylistDetails } from "./-EditPlaylistDetails";
 import { withTrackCount } from "./-withTrackCount";
 
 const DEFAULT_ORDER = "asc";
@@ -152,21 +154,31 @@ const PlaylistTracks = ({ playlist }: { playlist: Playlist }) => {
   );
 };
 
+const PlaylistHeader = ({ playlist }: { playlist: Playlist }) => {
+  const user = useUser();
+  const { canEdit, edit } = useDetailsEditing(playlist, user?.id);
+  const { name, description, ownerName, trackCount, imageUrl } = playlist;
+
+  return (
+    <MediaHeader
+      kind="Playlist"
+      title={name}
+      description={description}
+      details={withTrackCount(ownerName, trackCount)}
+      imageUrl={imageUrl}
+      actions={canEdit && <EditPlaylistDetails details={{ name, description }} onEdit={edit} />}
+    />
+  );
+};
+
 const PlaylistPage = () => {
   const { playlistId } = Route.useParams();
   const { playlist, status, retry } = usePlaylist(playlistId);
 
   if (playlist) {
-    const { name, description, ownerName, trackCount, imageUrl } = playlist;
     return (
       <Stack>
-        <MediaHeader
-          kind="Playlist"
-          title={name}
-          description={description}
-          details={withTrackCount(ownerName, trackCount)}
-          imageUrl={imageUrl}
-        />
+        <PlaylistHeader playlist={playlist} />
         <PlaylistTracks playlist={playlist} />
       </Stack>
     );
