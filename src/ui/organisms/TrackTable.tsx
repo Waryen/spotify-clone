@@ -50,6 +50,12 @@ export type TrackTableProps<T extends TrackRow> = {
 
 type TrackAction<T extends TrackRow> = { label: string; render: (track: T) => ReactNode };
 
+/** What can have the focus in a cell. */
+const FOCUSABLE = "a[href], button, input, select, textarea, [tabindex]";
+
+/** Where the focus is in the table: a cell of a track's row. */
+type FocusPosition = { index: number; cell: number };
+
 /** Formats a duration as `m:ss`. */
 const formatDuration = (durationMs: number) => {
   const seconds = Math.floor(durationMs / 1000);
@@ -162,6 +168,10 @@ export const TrackTable = <T extends TrackRow>({ label, tracks, action }: TrackT
   const [scrollMargin, setScrollMargin] = useState(0);
   // Kept in the DOM, or the focus would be lost as the row leaves the view.
   const [focusedIndex, setFocusedIndex] = useState<number>();
+  // The track that has the focus, to follow it, or the next one if it leaves the list.
+  const focusedTrack = useRef<{ track: T } & FocusPosition>(undefined);
+  const focusTarget = useRef<FocusPosition>(undefined);
+  const previousTracks = useRef(tracks);
 
   const rangeExtractor = useCallback(
     (range: Range) => {
@@ -194,14 +204,65 @@ export const TrackTable = <T extends TrackRow>({ label, tracks, action }: TrackT
     if (scroller) setScrollMargin(offsetIn(bodyRef.current!, scroller));
   });
 
+  // A list that changes under the focus moves it with its track. If the track leaves the list, it
+  // goes to the same control of the next track that stays, or of the previous one.
+  useLayoutEffect(() => {
+    const previous = previousTracks.current;
+    previousTracks.current = tracks;
+    const focused = focusedTrack.current;
+    if (!focused || previous === tracks) return;
+    // The same track can be listed twice: the one in place comes first.
+    let index =
+      tracks[focused.index] === focused.track ? focused.index : tracks.indexOf(focused.track);
+    if (index === -1) {
+      const remaining = new Set(tracks);
+      const next = previous.slice(focused.index + 1).find((track) => remaining.has(track));
+      const before = previous.slice(0, focused.index).findLast((track) => remaining.has(track));
+      const target = next ?? before;
+      index = target ? tracks.indexOf(target) : -1;
+    }
+    if (index === -1) {
+      // No track is left to take it: the focus is lost.
+      focusedTrack.current = undefined;
+      return;
+    }
+    focusedTrack.current = { track: tracks[index], index, cell: focused.cell };
+    // The control is still there: the row it is in now shows the track.
+    if (index === focused.index) return;
+    focusTarget.current = { index, cell: focused.cell };
+    setFocusedIndex(index);
+  }, [tracks]);
+
+  // After every render: the row to give the focus to may have just been rendered.
+  useLayoutEffect(() => {
+    const target = focusTarget.current;
+    const row = target && bodyRef.current!.querySelector(`[data-index="${target.index}"]`);
+    if (!target || !row) return;
+    focusTarget.current = undefined;
+    const cell = row.children[target.cell];
+    const control = cell?.matches(FOCUSABLE) ? cell : cell?.querySelector(FOCUSABLE);
+    if (control instanceof HTMLElement && control !== document.activeElement) control.focus();
+  });
+
   const trackFocus = ({ target }: FocusEvent) => {
-    const index = target.closest("[data-index]")?.getAttribute("data-index");
-    setFocusedIndex(index == null ? undefined : Number(index));
+    const row = target.closest("[data-index]");
+    if (!row) {
+      setFocusedIndex(undefined);
+      focusedTrack.current = undefined;
+      return;
+    }
+    const index = Number(row.getAttribute("data-index"));
+    const cell = [...row.children].findIndex((child) => child.contains(target));
+    setFocusedIndex(index);
+    focusedTrack.current = { track: tracks[index], index, cell };
   };
   const forgetFocus = ({ target, relatedTarget }: FocusEvent) => {
     // Still active: another window has the focus, and gives it back here.
     if (target === document.activeElement) return;
-    if (!bodyRef.current?.contains(relatedTarget)) setFocusedIndex(undefined);
+    if (bodyRef.current?.contains(relatedTarget)) return;
+    setFocusedIndex(undefined);
+    // A control removed with its row loses the focus, which goes to the next track.
+    if (target.isConnected) focusedTrack.current = undefined;
   };
 
   const columns = action ? 6 : 5;

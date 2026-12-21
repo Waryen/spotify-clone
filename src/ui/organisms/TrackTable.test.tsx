@@ -70,6 +70,73 @@ describe("TrackTable", () => {
     expect(action.render.mock.calls).toEqual([[added]]);
   });
 
+  describe("when the track that has the focus leaves the list", () => {
+    const [first, second, third] = ["First", "Second", "Third"].map((name) => ({
+      ...track,
+      id: name,
+      name
+    }));
+    const action = {
+      label: "Remove",
+      render: ({ name }: typeof track) => <button>Remove {name}</button>
+    };
+    const removeButton = (name: string) => screen.getByRole("button", { name: `Remove ${name}` });
+
+    it("moves the focus to the same control of the next track", () => {
+      const { rerender } = render(
+        <TrackTable label="Tracks" tracks={[first, second, third]} action={action} />
+      );
+      act(() => removeButton("Second").focus());
+
+      rerender(<TrackTable label="Tracks" tracks={[first, third]} action={action} />);
+
+      expect(removeButton("Third")).toHaveFocus();
+    });
+
+    it("moves the focus to the previous track when it was the last one", () => {
+      const { rerender } = render(
+        <TrackTable label="Tracks" tracks={[first, second, third]} action={action} />
+      );
+      act(() => removeButton("Third").focus());
+
+      rerender(<TrackTable label="Tracks" tracks={[first, second]} action={action} />);
+
+      expect(removeButton("Second")).toHaveFocus();
+    });
+
+    it("skips the tracks that left with it", () => {
+      const again = { ...first };
+      const { rerender } = render(
+        <TrackTable label="Tracks" tracks={[first, second, again, third]} action={action} />
+      );
+      act(() => screen.getAllByRole("button", { name: "Remove First" })[1].focus());
+
+      rerender(<TrackTable label="Tracks" tracks={[second, third]} action={action} />);
+
+      expect(removeButton("Third")).toHaveFocus();
+    });
+
+    it("leaves the focus alone when it is elsewhere", () => {
+      const { rerender } = render(
+        <>
+          <TrackTable label="Tracks" tracks={[first, second, third]} action={action} />
+          <button>Elsewhere</button>
+        </>
+      );
+      act(() => removeButton("Second").focus());
+      act(() => screen.getByRole("button", { name: "Elsewhere" }).focus());
+
+      rerender(
+        <>
+          <TrackTable label="Tracks" tracks={[first, third]} action={action} />
+          <button>Elsewhere</button>
+        </>
+      );
+
+      expect(screen.getByRole("button", { name: "Elsewhere" })).toHaveFocus();
+    });
+  });
+
   describe("with many tracks", () => {
     const ROW_HEIGHT = 56;
     const many = Array.from({ length: 2000 }, (_, index) => ({
