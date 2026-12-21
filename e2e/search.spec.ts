@@ -7,6 +7,9 @@ const SEARCH_URL = /^https:\/\/api\.spotify\.com\/v1\/search\?/;
 
 const main = (page: Page) => page.getByRole("main");
 const titles = (page: Page) => main(page).getByRole("rowheader");
+/** Only the rows near the view are in the page, but screen readers are told how many there are. */
+const expectResultCount = (page: Page, count: number) =>
+  expect(main(page).getByRole("table")).toHaveAttribute("aria-rowcount", String(count + 1));
 const tracks = (count: number) =>
   Array.from({ length: count }, (_, i) => createTrack({ id: `t${i}`, name: `Track ${i + 1}` }));
 const fulfillResults = (route: Route, ...names: string[]) =>
@@ -67,10 +70,15 @@ test("the results load page by page with the keyboard, until there are none left
   }).toPass();
   await expect(main(page).getByRole("status")).toHaveText("Loading more results");
   await expect(main(page).locator(".animate-pulse").first()).toBeVisible();
-  await expect(titles(page)).toHaveCount(20);
+  await expectResultCount(page, 20);
   third.resolve();
 
-  await expect(titles(page)).toHaveText(tracks(25).map(({ name }) => name));
+  await expectResultCount(page, 25);
+  await page.keyboard.press("End");
+  await expect(titles(page).last()).toHaveText("Track 25");
+  // The rows in the page are the last ones, in order.
+  const names = tracks(25).map(({ name }) => name);
+  await expect(titles(page)).toHaveText(names.slice(-(await titles(page).count())));
   await expect(main(page).getByRole("status")).toHaveCount(0);
   expect([...offsets]).toEqual([0, 10, 20]);
 });

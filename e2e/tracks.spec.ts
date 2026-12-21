@@ -13,6 +13,16 @@ const PLAYLISTS_URL = /^https:\/\/api\.spotify\.com\/v1\/me\/playlists\?/;
 
 const main = (page: Page) => page.getByRole("main");
 const titles = (page: Page) => main(page).getByRole("rowheader");
+/** Only the rows near the view are in the page, but screen readers are told how many there are. */
+const expectTrackCount = (page: Page, count: number) =>
+  expect(main(page).getByRole("table")).toHaveAttribute("aria-rowcount", String(count + 1));
+/** Scrolls whatever scrolls the page to its end. */
+const scrollToEnd = (page: Page) =>
+  main(page)
+    .getByRole("table")
+    .evaluate((table) =>
+      table.querySelector("tbody")!.lastElementChild!.scrollIntoView({ block: "end" })
+    );
 const playlist = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Playlists" }).getByRole("link", { name });
 const fulfillTracks = (route: Route, ...names: string[]) =>
@@ -66,7 +76,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     const rows = main(page).getByRole("row");
 
     await page.goto("/playlists/p1");
-    await expect(titles(page)).toHaveCount(99);
+    await expectTrackCount(page, 99);
     // Long enough for the next page to be asked for, if it were.
     await page.waitForTimeout(300);
     expect([...offsets]).toEqual([0]);
@@ -75,19 +85,67 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.keyboard.press("End");
     await expect(main(page).getByRole("status")).toHaveText("Loading more tracks");
     await expect(main(page).locator(".animate-pulse").first()).toBeVisible();
-    await expect(titles(page)).toHaveCount(99);
+    await expectTrackCount(page, 99);
     second.resolve();
-    await expect(titles(page)).toHaveCount(199);
+    await expectTrackCount(page, 199);
 
     await page.keyboard.press("End");
-    await expect(titles(page)).toHaveCount(249);
+    await expectTrackCount(page, 249);
     await expect(main(page).getByRole("status")).toHaveCount(0);
     expect([...offsets]).toEqual([0, 100, 200]);
+    // The new rows come into the page as they come into view.
+    await page.keyboard.press("End");
+    await expect(rows.last()).toHaveText(/^249Track 1Ada/);
+    await expect(rows.last()).toHaveAttribute("aria-rowindex", "250");
+    // The rows in the page are the last ones, in order.
     const expected = Array.from({ length: 250 }, (_, i) => `Track ${250 - i}`);
     expected.splice(10, 1);
-    await expect(titles(page)).toHaveText(expected);
-    await expect(rows.last()).toHaveText(/^249Track 1Ada/);
+    const count = await titles(page).count();
+    expect(count).toBeLessThan(50);
+    await expect(titles(page)).toHaveText(expected.slice(-count));
     await expect(main(page)).toContainText("Ada · 3 tracks");
+  });
+}
+
+for (const [screen, viewport] of [
+  ["a large", { width: 1280, height: 800 }],
+  // The page scrolls, not its main area.
+  ["a small", { width: 390, height: 844 }]
+] as const) {
+  test(`a long playlist only has the tracks near the view in the page, on ${screen} screen`, async ({
+    page
+  }) => {
+    await page.setViewportSize(viewport);
+    await servePages(page, ITEMS_URL, items(2000));
+    const rows = main(page).getByRole("row");
+    await page.goto("/playlists/p1");
+    await expectTrackCount(page, 100);
+    await expect(rows.nth(1)).toHaveText(/^1Track 2000Ada/);
+
+    await main(page).getByRole("region", { name: "Tracks of Mix" }).focus();
+    for (let loaded = 100; loaded < 2000; loaded += 100) {
+      await page.keyboard.press("End");
+      await expectTrackCount(page, loaded + 100);
+    }
+    await page.keyboard.press("End");
+
+    await expect(rows.last()).toHaveText(/^2000Track 1Ada/);
+    await expect(rows.last()).toBeInViewport();
+    await expect(rows.last()).toHaveAttribute("aria-rowindex", "2001");
+    expect(await rows.count()).toBeLessThan(60);
+
+    if (viewport.width < 768) {
+      // The table is wider than the screen, and scrolls sideways with the keyboard.
+      const region = main(page).getByRole("region", { name: "Tracks of Mix" });
+      expect(await region.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+      await page.keyboard.press("ArrowRight");
+      await expect.poll(() => region.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+    }
+
+    await page.keyboard.press("Home");
+    await expect(rows.nth(1)).toHaveText(/^1Track 2000Ada/);
+    await expect(rows.nth(1)).toBeInViewport();
+    expect(await rows.count()).toBeLessThan(60);
   });
 }
 
@@ -106,17 +164,18 @@ test("a next page that fails keeps the tracks, and can be loaded again", async (
   const all = items(101);
   await servePages(page, ITEMS_URL, all);
   await page.goto("/playlists/p1");
-  await expect(titles(page)).toHaveCount(100);
+  await expectTrackCount(page, 100);
   await failRequest(page, "GET", ITEMS_URL);
 
-  await titles(page).last().scrollIntoViewIfNeeded();
+  await scrollToEnd(page);
   await expect(main(page)).toContainText("More tracks could not be loaded.");
-  await expect(titles(page)).toHaveCount(100);
+  await expectTrackCount(page, 100);
 
   const offsets = await servePages(page, ITEMS_URL, all);
   await main(page).getByRole("button", { name: "Try again" }).press("Enter");
 
-  await expect(titles(page)).toHaveCount(101);
+  await expectTrackCount(page, 101);
+  await expect(titles(page).last()).toHaveText("Track 1");
   expect([...offsets]).toEqual([100]);
 });
 
@@ -126,8 +185,8 @@ test("a page that is still loading is not added to the next playlist", async ({ 
     offset === 100 ? late.promise : undefined
   );
   await page.goto("/playlists/p1");
-  await expect(titles(page)).toHaveCount(100);
-  await titles(page).last().scrollIntoViewIfNeeded();
+  await expectTrackCount(page, 100);
+  await scrollToEnd(page);
   await expect.poll(() => [...offsets]).toEqual([0, 100]);
 
   await playlist(page, "Focus").click();

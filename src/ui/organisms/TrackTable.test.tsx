@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { TrackTable } from "..";
@@ -68,5 +68,186 @@ describe("TrackTable", () => {
     rerender(<TrackTable label="Tracks" tracks={[...tracks, added]} action={action} />);
 
     expect(action.render.mock.calls).toEqual([[added]]);
+  });
+
+  describe("with many tracks", () => {
+    const ROW_HEIGHT = 56;
+    const many = Array.from({ length: 2000 }, (_, index) => ({
+      ...track,
+      name: `Song ${index + 1}`
+    }));
+    const rows = () => within(screen.getByRole("table")).getAllByRole("row").slice(1);
+    const indexes = () => rows().map((row) => Number(row.getAttribute("aria-rowindex")));
+    /** How far below the top of what scrolls the content before the table goes. */
+    let above = 0;
+
+    beforeEach(() => {
+      // jsdom has no layout: give every row the height it has in a browser.
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+        this: HTMLElement
+      ) {
+        return this instanceof HTMLTableRowElement ? ROW_HEIGHT : 0;
+      });
+      // Whatever can scroll fills the view, and is as high as the table.
+      vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(window.innerHeight);
+      // Only once it has rows: before, nothing overflows.
+      vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (
+        this: Element
+      ) {
+        return this.querySelector("tbody tr") ? above + (many.length + 1) * ROW_HEIGHT : 0;
+      });
+      // The rows start at the top of what scrolls, and move up as it scrolls.
+      vi.spyOn(HTMLTableSectionElement.prototype, "getBoundingClientRect").mockImplementation(
+        function (this: HTMLElement) {
+          let top = above - window.scrollY;
+          for (let parent = this.parentElement; parent; parent = parent.parentElement) {
+            top -= parent.scrollTop;
+          }
+          return { top } as DOMRect;
+        }
+      );
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      window.scrollY = 0;
+      above = 0;
+    });
+
+    it("only has the rows near the view, and tells screen readers how many there are", () => {
+      render(<TrackTable label="Tracks" tracks={many} />);
+
+      const table = screen.getByRole("table", { name: "Tracks" });
+      expect(table).toHaveAttribute("aria-rowcount", "2001");
+      expect(within(table).getAllByRole("row")[0]).toHaveAttribute("aria-rowindex", "1");
+      expect(rows().length).toBeGreaterThanOrEqual(Math.ceil(window.innerHeight / ROW_HEIGHT));
+      expect(rows().length).toBeLessThan(50);
+      expect(rows()[0]).toHaveTextContent(/^1Song 1Ada/);
+      expect(indexes()[0]).toBe(2);
+    });
+
+    it("shows the rows that come into view as the page scrolls", () => {
+      render(<TrackTable label="Tracks" tracks={many} />);
+
+      window.scrollY = 1000 * ROW_HEIGHT;
+      fireEvent.scroll(window);
+
+      expect(rows().length).toBeLessThan(50);
+      expect(screen.getByRole("rowheader", { name: "Song 1001" })).toBeInTheDocument();
+      expect(screen.queryByRole("rowheader", { name: "Song 1" })).not.toBeInTheDocument();
+      expect(indexes()).toContain(1002);
+    });
+
+    it("follows whatever element scrolls the page", () => {
+      render(
+        <div data-testid="scroller" style={{ overflowY: "auto" }}>
+          <TrackTable label="Tracks" tracks={many} />
+        </div>
+      );
+      const scroller = screen.getByTestId("scroller");
+
+      scroller.scrollTop = 1000 * ROW_HEIGHT;
+      fireEvent.scroll(scroller);
+
+      expect(screen.getByRole("rowheader", { name: "Song 1001" })).toBeInTheDocument();
+      expect(rows().length).toBeLessThan(50);
+    });
+
+    it("keeps the row that has the focus, even out of view", () => {
+      render(
+        <TrackTable
+          label="Tracks"
+          tracks={many}
+          action={{ label: "Add", render: ({ name }) => <button>Add {name}</button> }}
+        />
+      );
+      const button = screen.getByRole("button", { name: "Add Song 2" });
+      act(() => button.focus());
+
+      window.scrollY = 1000 * ROW_HEIGHT;
+      fireEvent.scroll(window);
+
+      expect(screen.getByRole("rowheader", { name: "Song 1001" })).toBeInTheDocument();
+      expect(button).toBeInTheDocument();
+      expect(button).toHaveFocus();
+      expect(indexes()).toContain(3);
+    });
+
+    it("shows the rows in view when what scrolls was already scrolled", () => {
+      const { rerender } = render(<div data-testid="scroller" style={{ overflowY: "auto" }} />);
+      screen.getByTestId("scroller").scrollTop = 1000 * ROW_HEIGHT;
+
+      rerender(
+        <div data-testid="scroller" style={{ overflowY: "auto" }}>
+          <TrackTable label="Tracks" tracks={many} />
+        </div>
+      );
+
+      expect(screen.getByRole("rowheader", { name: "Song 1001" })).toBeInTheDocument();
+    });
+
+    it("shows the rows in view after what comes before the table changes size", () => {
+      render(<TrackTable label="Tracks" tracks={many} />);
+
+      above = 5000;
+      window.scrollY = above + 1000 * ROW_HEIGHT;
+      fireEvent.scroll(window);
+
+      expect(screen.getByRole("rowheader", { name: "Song 1001" })).toBeInTheDocument();
+    });
+
+    it("keeps the row that has the focus while another window has it", () => {
+      render(
+        <TrackTable
+          label="Tracks"
+          tracks={many}
+          action={{ label: "Add", render: ({ name }) => <button>Add {name}</button> }}
+        />
+      );
+      const button = screen.getByRole("button", { name: "Add Song 2" });
+      act(() => button.focus());
+
+      // When another window gets the focus, the button loses it but stays the active element.
+      fireEvent.blur(button);
+      window.scrollY = 1000 * ROW_HEIGHT;
+      fireEvent.scroll(window);
+
+      expect(button).toBeInTheDocument();
+      expect(button).toHaveFocus();
+    });
+
+    it("does not render again the rows that stay in view as the page scrolls", () => {
+      const action = { label: "Add", render: vi.fn(({ name }: typeof track) => name) };
+      render(<TrackTable label="Tracks" tracks={many} action={action} />);
+      action.render.mockClear();
+
+      window.scrollY = 3 * ROW_HEIGHT;
+      fireEvent.scroll(window);
+
+      const names = action.render.mock.calls.map(([{ name }]) => name);
+      expect(names.length).toBeGreaterThan(0);
+      expect(names.length).toBeLessThanOrEqual(3);
+      expect(names).not.toContain("Song 1");
+    });
+
+    it("lets the row go once the focus leaves the table", () => {
+      render(
+        <>
+          <TrackTable
+            label="Tracks"
+            tracks={many}
+            action={{ label: "Add", render: ({ name }) => <button>Add {name}</button> }}
+          />
+          <button>Elsewhere</button>
+        </>
+      );
+      act(() => screen.getByRole("button", { name: "Add Song 2" }).focus());
+      act(() => screen.getByRole("button", { name: "Elsewhere" }).focus());
+
+      window.scrollY = 1000 * ROW_HEIGHT;
+      fireEvent.scroll(window);
+
+      expect(screen.queryByRole("button", { name: "Add Song 2" })).not.toBeInTheDocument();
+    });
   });
 });
