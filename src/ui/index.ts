@@ -1,15 +1,18 @@
 export { Button, type ButtonProps } from "./atoms/Button";
 export { Cover, type CoverProps } from "./atoms/Cover";
+export { Highlight, type HighlightProps } from "./atoms/Highlight";
 export { Input, type InputProps } from "./atoms/Input";
 export { Skeleton, type SkeletonProps } from "./atoms/Skeleton";
 export { Stack, type StackProps } from "./atoms/Stack";
 export { Textarea, type TextareaProps } from "./atoms/Textarea";
+export { AddButton, type AddButtonProps } from "./molecules/AddButton";
 export { Field, type FieldProps } from "./molecules/Field";
 export { Form, type FormProps } from "./molecules/Form";
 export { InfiniteScroll, type InfiniteScrollProps } from "./molecules/InfiniteScroll";
 export { MediaLink, type MediaLinkProps } from "./molecules/MediaLink";
 export { Message, type MessageProps } from "./molecules/Message";
 export { Notice, type NoticeProps } from "./molecules/Notice";
+export { PageTitle, type PageTitleProps } from "./molecules/PageTitle";
 export { SearchField, type SearchFieldProps } from "./molecules/SearchField";
 export { Toaster } from "./molecules/Toaster";
 export { AppShell, type AppShellProps } from "./organisms/AppShell";
