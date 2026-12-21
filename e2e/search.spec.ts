@@ -78,7 +78,10 @@ test("the results load page by page with the keyboard, until there are none left
   await expect(titles(page).last()).toHaveText("Track 25");
   // The rows in the page are the last ones, in order.
   const names = tracks(25).map(({ name }) => name);
-  await expect(titles(page)).toHaveText(names.slice(-(await titles(page).count())));
+  await expect(async () => {
+    const shown = await titles(page).allTextContents();
+    expect(shown).toEqual(names.slice(-shown.length));
+  }).toPass();
   await expect(main(page).getByRole("status")).toHaveCount(0);
   expect([...offsets]).toEqual([0, 10, 20]);
 });
