@@ -40,6 +40,10 @@ expose a public API that other layers must go through.
 - An expired token is refreshed once and the request retried; if that fails, the user logs in again.
 - Every list of items is paginated: features fetch one page at a time and load the next one as the
   user scrolls. No feature fetches a list in full before showing it.
+- Exception: when a feature needs a whole list to decide what it shows (e.g. which search results
+  a playlist already contains, as Spotify has no endpoint to check it), it may load the list's
+  remaining pages in the background, one at a time, once the first one is shown. While they load,
+  it shows so and disables what depends on them; if a page fails, it shows an error with a retry.
 
 ## Design system
 
