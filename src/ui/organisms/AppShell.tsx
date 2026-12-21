@@ -4,6 +4,8 @@ export type AppShellProps = {
   brand: ReactNode;
   home: ReactNode;
   search: ReactNode;
+  /** Settings of the app, such as the theme, at the end of the top bar. */
+  settings?: ReactNode;
   sidebarTitle: string;
   /** What the user can do with the content of the sidebar, next to its title. */
   sidebarAction?: ReactNode;
@@ -20,6 +22,7 @@ export const AppShell = ({
   brand,
   home,
   search,
+  settings,
   sidebarTitle,
   sidebarAction,
   sidebar,
@@ -29,11 +32,14 @@ export const AppShell = ({
 
   return (
     <div className="flex min-h-dvh flex-col gap-2 p-2 md:h-dvh">
-      <header className="grid items-center gap-2 md:grid-cols-[1fr_minmax(0,--spacing(128))_1fr]">
+      <header className="grid grid-cols-[1fr_auto] items-center gap-2 md:grid-cols-[1fr_minmax(0,--spacing(128))_1fr]">
         <div className="px-2 font-bold">{brand}</div>
-        <div className="flex items-center gap-2">
+        <div className="col-span-2 flex items-center gap-2 md:col-span-1">
           {home}
           {search}
+        </div>
+        <div className="col-start-2 row-start-1 flex items-center justify-end gap-2 md:col-start-3">
+          {settings}
         </div>
       </header>
       <div className="flex min-h-0 flex-1 flex-col gap-2 md:flex-row">

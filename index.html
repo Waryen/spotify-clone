@@ -4,10 +4,41 @@
     <meta charset="utf-8" />
     <link rel="icon" href="/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#000000" />
+    <!-- The background colour of each theme. The theme switch chooses one by its media. -->
+    <meta
+      name="theme-color"
+      data-scheme="light"
+      media="(prefers-color-scheme: light)"
+      content="#ffffff"
+    />
+    <meta
+      name="theme-color"
+      data-scheme="dark"
+      media="(prefers-color-scheme: dark)"
+      content="#121212"
+    />
     <meta name="description" content="A simplified Spotify UI" />
     <link rel="apple-touch-icon" href="/logo192.png" />
     <link rel="manifest" href="/manifest.json" />
+    <!--
+      Applies the saved theme before the stylesheet, so that the page is never painted in the other
+      one. The same as applyTheme() in src/containers/theme/theme.ts, which applies later choices.
+    -->
+    <script>
+      (() => {
+        let theme;
+        try {
+          theme = localStorage.getItem("theme");
+        } catch {
+          return;
+        }
+        if (theme !== "light" && theme !== "dark") return;
+        document.documentElement.dataset.theme = theme;
+        for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+          meta.media = meta.dataset.scheme === theme ? "all" : "not all";
+        }
+      })();
+    </script>
     <!-- Linked here rather than imported by the app, so the theme applies before React loads. -->
     <link rel="stylesheet" href="/src/ui/styles.css" />
     <title>Spotify Clone</title>

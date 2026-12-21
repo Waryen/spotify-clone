@@ -3,6 +3,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 
+import { setTheme } from "./containers/theme/theme";
 import { createAppRouter } from "./router";
 import { setupStore } from "./store/store";
 import { renderWithProviders } from "./testing/renderWithProviders";
@@ -108,5 +109,23 @@ describe("the error page", () => {
     await act(() => user.click(screen.getByRole("button", { name: "Try again" })));
 
     expect(await screen.findByRole("heading", { name: "Fixed" })).toBeInTheDocument();
+  });
+});
+
+describe("the theme switch", () => {
+  afterEach(() => {
+    // The choice is kept in memory too: the app follows the system again.
+    act(() => setTheme("system"));
+  });
+
+  it("is in the top bar of every page and switches the whole app", async () => {
+    const user = userEvent.setup();
+    await renderAt("/playlists/p1");
+
+    await user.click(screen.getByRole("button", { name: "Theme: System" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Dark" }));
+
+    expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+    expect(screen.getByRole("button", { name: "Theme: Dark" })).toBeInTheDocument();
   });
 });

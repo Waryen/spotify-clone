@@ -35,4 +35,13 @@ describe("Toaster", () => {
 
     expect(screen.getByRole("list")).toHaveFocus();
   });
+
+  it.each(["light", "dark"] as const)("shows the toasts in the %s theme", async (theme) => {
+    render(<Toaster theme={theme} />);
+
+    act(() => void toast.success("Playlist created"));
+
+    await screen.findByText("Playlist created");
+    expect(screen.getByRole("list")).toHaveAttribute("data-sonner-theme", theme);
+  });
 });

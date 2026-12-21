@@ -14,7 +14,8 @@ export { Message, type MessageProps } from "./molecules/Message";
 export { Notice, type NoticeProps } from "./molecules/Notice";
 export { PageTitle, type PageTitleProps } from "./molecules/PageTitle";
 export { SearchField, type SearchFieldProps } from "./molecules/SearchField";
-export { Toaster } from "./molecules/Toaster";
+export { ThemeSwitch, type ThemeSwitchProps, type ThemeSwitchValue } from "./molecules/ThemeSwitch";
+export { Toaster, type ToasterProps } from "./molecules/Toaster";
 export { AppShell, type AppShellProps } from "./organisms/AppShell";
 export { Dialog, type DialogProps } from "./organisms/Dialog";
 export {

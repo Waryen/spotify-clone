@@ -5,8 +5,8 @@ import { Provider } from "react-redux";
 
 import { AuthProvider } from "./containers/auth";
 import { createAppRouter } from "./router";
+import { ThemedToaster } from "./routes/-ThemedToaster";
 import { setupStore } from "./store/store";
-import { Toaster } from "./ui";
 
 const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
 
@@ -21,7 +21,7 @@ root.render(
       <AuthProvider>
         <RouterProvider router={router} />
       </AuthProvider>
-      <Toaster />
+      <ThemedToaster />
     </Provider>
   </React.StrictMode>
 );

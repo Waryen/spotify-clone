@@ -17,10 +17,15 @@ const style = {
 const focusRing =
   "focus-visible:outline-2! focus-visible:outline-offset-2! focus-visible:outline-ring!";
 
+export type ToasterProps = {
+  /** The theme of the app. `system` follows the theme of the operating system. */
+  theme?: "light" | "dark" | "system";
+};
+
 /** Shows the toasts sent with sonner's `toast()`. Render it once, at the root of the app. */
-export const Toaster = () => (
+export const Toaster = ({ theme = "system" }: ToasterProps) => (
   <Sonner
-    theme="system"
+    theme={theme}
     style={style}
     toastOptions={{
       classNames: {
