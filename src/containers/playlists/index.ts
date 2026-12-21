@@ -1,3 +1,4 @@
+export { PlaylistAccess } from "./access";
 export { default as playlistsSaga } from "./playlistsSagas";
 export {
   selectAddedUris,
@@ -11,7 +12,8 @@ export {
   addTrackToPlaylist,
   createPlaylist,
   loadPlaylists,
-  default as playlistsReducer
+  default as playlistsReducer,
+  removeTrackFromPlaylist
 } from "./slice";
 export {
   closePlaylistTracks,
@@ -24,4 +26,5 @@ export { useCreatePlaylist } from "./useCreatePlaylist";
 export { usePlaylist } from "./usePlaylist";
 export { usePlaylists } from "./usePlaylists";
 export { usePlaylistTracks } from "./usePlaylistTracks";
-export { PlaylistAccess, useTrackAdditions } from "./useTrackAdditions";
+export { useTrackAdditions } from "./useTrackAdditions";
+export { useTrackRemovals } from "./useTrackRemovals";

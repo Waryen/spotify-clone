@@ -8,7 +8,8 @@ import { notifyError, notifySuccess } from "./toasts";
 export interface OptimisticUpdate<T> {
   /** Changes the state as if the request had already succeeded. */
   apply: Action;
-  request: () => Promise<T>;
+  /** A promise, or a saga, e.g. to wait for something before the request is sent. */
+  request: () => Promise<T> | SagaIterator<T>;
   /** Puts what the server returned in the state, e.g. the ID of a new playlist. */
   commit?: (result: T) => Action;
   /**

@@ -17,13 +17,49 @@ export const selectTracksList = (state: RootState) => state.playlistTracks;
 
 const NO_TRACKS: Track[] = [];
 
-/** The tracks of a playlist. The state may still hold those of the previous one. */
+/** Whether a removal from the playlist waits for Spotify. */
+export const selectIsRemovingFrom = (state: RootState, playlistId: string) =>
+  state.playlistTracks.pendingRemovals.some((removal) => removal.playlistId === playlistId);
+
+/** Whether a page of the playlist is on its way. */
+export const selectIsFetchingFrom = (state: RootState, playlistId: string) =>
+  state.playlistTracks.playlistId === playlistId && state.playlistTracks.isFetching;
+
+/** Whether an addition of the track to the playlist waits for Spotify. */
+export const selectIsAdding = (state: RootState, playlistId: string, uri: string) =>
+  state.playlistTracks.pendingAdditions.some(
+    (addition) => addition.playlistId === playlistId && addition.track.uri === uri
+  );
+
+/** The URIs being removed from a playlist. */
+const selectRemovedUris = createSelector(
+  [
+    (state: RootState) => state.playlistTracks.pendingRemovals,
+    (_: RootState, playlistId: string) => playlistId
+  ],
+  (removals, playlistId) =>
+    new Set(
+      removals.filter((removal) => removal.playlistId === playlistId).map(({ track }) => track.uri)
+    )
+);
+
+/** The tracks of the open playlist, without those being removed. */
+const selectShownTracks = createSelector(
+  [selectTracksList, selectRemovedUris],
+  ({ items }, removed) =>
+    removed.size === 0 ? items : items.filter(({ uri }) => !removed.has(uri))
+);
+
+/**
+ * The tracks of a playlist, without those being removed. The state may still hold those of the
+ * previous one.
+ */
 export const selectPlaylistTracks = createSelector(
-  [selectTracksList, (_: RootState, playlistId: string) => playlistId],
-  (list, playlistId) =>
+  [selectTracksList, selectShownTracks, (_: RootState, playlistId: string) => playlistId],
+  (list, shown, playlistId) =>
     list.playlistId === playlistId
       ? {
-          tracks: list.items,
+          tracks: shown,
           status: list.status,
           hasMore: hasMorePages(list),
           isDenied: list.isDenied
@@ -31,7 +67,10 @@ export const selectPlaylistTracks = createSelector(
       : { tracks: NO_TRACKS, status: RequestStatus.IDLE, hasMore: false, isDenied: false }
 );
 
-/** The tracks a playlist holds, as far as it is loaded, and those being added to it. */
+/**
+ * The tracks a playlist holds, as far as it is loaded, and those being added to it. A track being
+ * removed still counts until Spotify confirms it, so that it is not added again in the meantime.
+ */
 export const selectAddedUris = createSelector(
   [selectTracksList, (_: RootState, playlistId: string) => playlistId],
   (list, playlistId) => {

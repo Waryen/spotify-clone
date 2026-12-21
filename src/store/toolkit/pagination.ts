@@ -43,6 +43,8 @@ export interface PageLoad<T> {
   /** Its reducer calls `addPage`. */
   loaded: (page: ListPage<T>) => Action;
   onError: (error: unknown) => SagaIterator<void>;
+  /** Runs before each request, e.g. to wait for what the page depends on, or to say it is sent. */
+  beforeFetch?: () => SagaIterator<void>;
 }
 
 /**
@@ -53,8 +55,11 @@ export function* loadPage<T>(load: PageLoad<T>): SagaIterator<void> {
   const controller = new AbortController();
   try {
     for (;;) {
-      const { status, nextCursor }: PaginatedState<T> = yield select(load.selectList);
+      const { status }: PaginatedState<T> = yield select(load.selectList);
       if (status !== RequestStatus.PENDING) return;
+      if (load.beforeFetch) yield call(load.beforeFetch);
+      // It may have changed while `beforeFetch` waited.
+      const { nextCursor }: PaginatedState<T> = yield select(load.selectList);
       const page: ListPage<T> = yield call(load.fetchPage, nextCursor, controller.signal);
       yield put(load.loaded(page));
     }

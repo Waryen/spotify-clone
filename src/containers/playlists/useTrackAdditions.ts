@@ -4,6 +4,7 @@ import { useAppDispatch, useAppSelector } from "@/store/toolkit";
 import type { Playlist, Track } from "@/types/models";
 import { RequestStatus } from "@/types/requests";
 
+import { accessTo, PlaylistAccess } from "./access";
 import { selectAddedUris, selectPlaylistTracks } from "./selectors";
 import { addTrackToPlaylist } from "./slice";
 import {
@@ -11,21 +12,6 @@ import {
   loadMorePlaylistTracks,
   loadWholePlaylistTracks
 } from "./tracksSlice";
-
-/** What the user may do with the tracks of a playlist. */
-export enum PlaylistAccess {
-  /** No playlist is selected. */
-  NONE = "none",
-  /** Only its owner can change it, as it is not collaborative. */
-  READ_ONLY = "read-only",
-  EDITABLE = "editable"
-}
-
-const accessTo = (playlist: Playlist | undefined, userId: string | undefined) => {
-  if (!playlist) return PlaylistAccess.NONE;
-  const isEditable = playlist.isCollaborative || playlist.ownerId === userId;
-  return isEditable ? PlaylistAccess.EDITABLE : PlaylistAccess.READ_ONLY;
-};
 
 /**
  * Adds tracks to a playlist the user can edit. Its tracks all load in the background, to know which

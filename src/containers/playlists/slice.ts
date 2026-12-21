@@ -11,7 +11,15 @@ import {
 import type { Playlist } from "@/types/models";
 import type { ListPage } from "@/types/pagination";
 
-import { type TrackAddition, trackAdditionFailed, trackAdditionStarted } from "./tracksSlice";
+import {
+  type TrackAddition,
+  trackAdditionFailed,
+  trackAdditionStarted,
+  type TrackRemoval,
+  trackRemovalConfirmed,
+  trackRemovalFailed,
+  trackRemovalStarted
+} from "./tracksSlice";
 
 /** A playlist that Spotify has not confirmed yet. Until then it has no ID, only a local key. */
 export interface PlaylistInCreation {
@@ -41,6 +49,14 @@ export const createPlaylist = createAction<NewPlaylist>("playlists/createPlaylis
 
 /** Adds a track at the end of a playlist. The saga turns it into the `trackAddition…` actions. */
 export const addTrackToPlaylist = createAction<TrackAddition>("playlists/addTrackToPlaylist");
+
+/**
+ * Removes every occurrence of a track from a playlist, as Spotify removes by URI. The saga turns it
+ * into the `trackRemoval…` actions.
+ */
+export const removeTrackFromPlaylist = createAction<Omit<TrackRemoval, "occurrences">>(
+  "playlists/removeTrackFromPlaylist"
+);
 
 const playlistsSlice = createSlice({
   name: "playlists",
@@ -81,6 +97,15 @@ const playlistsSlice = createSlice({
       )
       .addCase(trackAdditionFailed, (state, { payload }) =>
         countTracks(state, payload.playlistId, -1)
+      )
+      .addCase(trackRemovalStarted, (state, { payload }) =>
+        countTracks(state, payload.playlistId, -payload.occurrences)
+      )
+      .addCase(trackRemovalConfirmed, (state, { payload }) =>
+        countTracks(state, payload.playlistId, -payload.lateOccurrences)
+      )
+      .addCase(trackRemovalFailed, (state, { payload }) =>
+        countTracks(state, payload.playlistId, payload.occurrences)
       );
   }
 });

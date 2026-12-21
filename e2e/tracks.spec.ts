@@ -43,11 +43,12 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expect(main(page)).toContainText("Ada · 3 tracks");
     await expect(main(page).locator("img").first()).toBeVisible();
     const rows = main(page).getByRole("table", { name: "Tracks of Mix" }).getByRole("row");
+    // Mix is mine, so each track can be removed from it.
     await expect(rows).toHaveText([
-      "#TitleArtistAlbumDuration",
-      "1First trackAda, GraceAlbum3:00",
-      "2Second trackGraceAlbum3:00",
-      "3Third trackAda, GraceAnother album3:00"
+      "#TitleArtistAlbumDurationRemove",
+      "1First trackAda, GraceAlbum3:00Remove",
+      "2Second trackGraceAlbum3:00Remove",
+      "3Third trackAda, GraceAnother album3:00Remove"
     ]);
     await expect(rows.nth(1).locator("img")).toBeVisible();
     // The third track has no cover.

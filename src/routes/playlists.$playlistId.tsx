@@ -1,8 +1,10 @@
 import { createFileRoute, Link, stripSearchParams } from "@tanstack/react-router";
+import { useMemo } from "react";
 import { z } from "zod";
 
-import { usePlaylist, usePlaylistTracks } from "@/containers/playlists";
-import type { Playlist } from "@/types/models";
+import { useUser } from "@/containers/auth";
+import { usePlaylist, usePlaylistTracks, useTrackRemovals } from "@/containers/playlists";
+import type { Playlist, Track } from "@/types/models";
 import { RequestStatus } from "@/types/requests";
 import {
   Button,
@@ -28,6 +30,29 @@ const searchSchema = z.object({
 
 const PlaylistTracks = ({ playlist }: { playlist: Playlist }) => {
   const { tracks, status, hasMore, isDenied, loadMore } = usePlaylistTracks(playlist.id);
+  const user = useUser();
+  const { canRemove, remove } = useTrackRemovals(playlist, user?.id);
+
+  // No confirmation: the track goes back if Spotify rejects the removal.
+  const action = useMemo(
+    () =>
+      canRemove
+        ? {
+            label: "Remove",
+            render: (track: Track) => (
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-label={`Remove ${track.name}`}
+                onClick={() => remove(track)}
+              >
+                Remove
+              </Button>
+            )
+          }
+        : undefined,
+    [canRemove, remove]
+  );
 
   if (isDenied) {
     return (
@@ -59,7 +84,8 @@ const PlaylistTracks = ({ playlist }: { playlist: Playlist }) => {
       </Notice>
     );
   }
-  if (tracks.length === 0 && status !== RequestStatus.SUCCESS) {
+  // With more pages, the tracks of the next one are on their way.
+  if (tracks.length === 0 && (status !== RequestStatus.SUCCESS || hasMore)) {
     return <TrackTableSkeleton label="Loading the tracks" />;
   }
   if (tracks.length === 0) {
@@ -77,7 +103,7 @@ const PlaylistTracks = ({ playlist }: { playlist: Playlist }) => {
       skeleton={<TrackTableSkeleton />}
       onLoadMore={loadMore}
     >
-      <TrackTable label={`Tracks of ${playlist.name}`} tracks={tracks} />
+      <TrackTable label={`Tracks of ${playlist.name}`} tracks={tracks} action={action} />
     </InfiniteScroll>
   );
 };
