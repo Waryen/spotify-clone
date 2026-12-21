@@ -173,7 +173,7 @@ describe("updatePlaylist", () => {
     expect(JSON.parse(requests[0].body!)).toEqual({ name: "Mix", description: "My mix" });
   });
 
-  it("sends an empty description, which clears it", async () => {
+  it("sends an empty description as it is, which Spotify ignores", async () => {
     const requests = mockSpotify(() => ({ status: 200 }));
 
     await updatePlaylist("p1", { name: "Mix", description: "" });

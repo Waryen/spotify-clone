@@ -19,7 +19,8 @@ const STRANGER = createUser({ id: "user-2", display_name: "Grace" });
 const LIBRARY = [
   createPlaylistResponse({ id: "p1", name: "Mix", description: "Old songs" }),
   createPlaylistResponse({ id: "p2", name: "Focus", owner: STRANGER }),
-  createPlaylistResponse({ id: "p3", name: "Team", owner: STRANGER, collaborative: true })
+  createPlaylistResponse({ id: "p3", name: "Team", owner: STRANGER, collaborative: true }),
+  createPlaylistResponse({ id: "p4", name: "Chill", description: null })
 ];
 
 /** Answers the library, empty playlists, and the edits with `edit`. Returns the edits sent. */
@@ -82,7 +83,8 @@ describe("the details of a playlist", () => {
     expect(name).toHaveFocus();
     expect(name).toBeRequired();
     expect(description).toHaveValue("Old songs");
-    expect(description).not.toBeRequired();
+    // Spotify cannot remove a description.
+    expect(description).toBeRequired();
   });
 
   it.each([
@@ -130,8 +132,10 @@ describe("the details of a playlist", () => {
     await user.clear(name);
     await user.type(name, "Rock");
     await user.clear(description);
+    await user.type(description, "Loud songs");
     await user.click(save);
     expect(await heading("Rock")).toBeInTheDocument();
+    expect(screen.getByText("Loud songs")).toBeInTheDocument();
     expect(screen.queryByText("Old songs")).not.toBeInTheDocument();
 
     rejection.resolve();
@@ -160,6 +164,62 @@ describe("the details of a playlist", () => {
     // The modal hides the page from screen readers.
     expect(screen.getByRole("heading", { level: 1, name: "Mix", hidden: true })).toBeVisible();
     expect(edits()).toEqual([]);
+  });
+
+  it.each(["", " \n "])(
+    "keep their description, which Spotify cannot remove, and %j is refused",
+    async (value) => {
+      const { user, edits } = setup();
+      await heading("Mix");
+      const { name, description, save } = await openDialog(user);
+
+      await user.type(name, " and more");
+      await user.clear(description);
+      if (value) await user.type(description, value);
+      await user.click(save);
+
+      expect(description).toBeInvalid();
+      expect(description).toHaveAccessibleDescription(
+        "Spotify cannot remove a description. Write a new one instead."
+      );
+      expect(description).toHaveFocus();
+      expect(name).toBeValid();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(screen.getByText("Old songs", { ignore: "textarea" })).toBeInTheDocument();
+      expect(edits()).toEqual([]);
+      expect(toast.success).not.toHaveBeenCalled();
+    }
+  );
+
+  it("put the focus on the name first when the name and the description are refused", async () => {
+    const { user, edits } = setup();
+    await heading("Mix");
+    const { name, description, save } = await openDialog(user);
+
+    await user.clear(name);
+    await user.clear(description);
+    await user.click(save);
+
+    expect(name).toBeInvalid();
+    expect(description).toBeInvalid();
+    expect(name).toHaveFocus();
+    expect(edits()).toEqual([]);
+  });
+
+  it("have an optional description when the playlist has none", async () => {
+    const { user, edits } = setup("p4");
+    await heading("Chill");
+    const { name, description, save } = await openDialog(user);
+    expect(description).toHaveValue("");
+    expect(description).not.toBeRequired();
+
+    await user.clear(name);
+    await user.type(name, "Calm");
+    await user.click(save);
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(description).toBeValid();
+    await vi.waitFor(() => expect(edits()).toEqual([{ name: "Calm", description: "" }]));
   });
 
   it("are not sent again when nothing has changed", async () => {

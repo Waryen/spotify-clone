@@ -97,6 +97,31 @@ test("a playlist's details need a name", async ({ page }) => {
   expect(bodies).toEqual([]);
 });
 
+test("a playlist's description cannot be removed, as Spotify would ignore it", async ({ page }) => {
+  await mockLibrary(page);
+  const bodies = await mockEdit(page);
+  await page.goto("/playlists/p1");
+  await opener(page).click();
+
+  await nameField(page).fill("Rock");
+  await descriptionField(page).fill("");
+  await nameField(page).press("Enter");
+
+  await expect(descriptionField(page)).toHaveAccessibleDescription(
+    "Spotify cannot remove a description. Write a new one instead."
+  );
+  await expect(descriptionField(page)).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, includeHidden: true })).toHaveText("Mix");
+
+  await descriptionField(page).fill("Loud songs");
+  await nameField(page).press("Enter");
+
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(heading(page)).toHaveText("Rock");
+  await expect(main(page)).toContainText("Loud songs");
+  expect(bodies).toEqual([{ name: "Rock", description: "Loud songs" }]);
+});
+
 test("details Spotify rejects go back to the old ones, with an error", async ({ page }) => {
   await mockLibrary(page);
   await failRequest(page, "PUT", MIX_URL, 400);
@@ -104,7 +129,7 @@ test("details Spotify rejects go back to the old ones, with an error", async ({ 
   await opener(page).click();
 
   await nameField(page).fill("Rock");
-  await descriptionField(page).fill("");
+  await descriptionField(page).fill("Loud songs");
   await nameField(page).press("Enter");
 
   await expect(toasts(page)).toContainText("Could not save the details of Mix");

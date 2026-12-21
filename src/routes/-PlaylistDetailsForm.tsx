@@ -8,7 +8,10 @@ export type PlaylistDetailsFormProps = {
   initial?: PlaylistDetails;
   /** The label of the button that submits. */
   submitLabel: string;
-  /** Called with a name that is not blank, unless nothing differs from `initial`. */
+  /**
+   * Called with a name that is not blank, unless nothing differs from `initial`. The description
+   * may be blank only if `initial` has none: Spotify cannot remove a description.
+   */
   onSubmit: (details: PlaylistDetails) => void;
   onClose: () => void;
 };
@@ -21,10 +24,15 @@ export const PlaylistDetailsForm = ({
   onClose
 }: PlaylistDetailsFormProps) => {
   const nameRef = useRef<HTMLInputElement>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
   const [name, setName] = useState(initial.name);
   const [description, setDescription] = useState(initial.description);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const validName = name.trim();
+  const validDescription = description.trim();
+  // Spotify answers that it removed a description, but keeps it.
+  const isDescriptionRequired = initial.description.trim() !== "";
+  const isDescriptionMissing = isDescriptionRequired && !validDescription;
 
   const submit = () => {
     setIsSubmitted(true);
@@ -32,7 +40,11 @@ export const PlaylistDetailsForm = ({
       nameRef.current?.focus();
       return;
     }
-    const details = { name: validName, description: description.trim() };
+    if (isDescriptionMissing) {
+      descriptionRef.current?.focus();
+      return;
+    }
+    const details = { name: validName, description: validDescription };
     // Nothing to tell Spotify.
     const isUnchanged =
       details.name === initial.name && details.description === initial.description;
@@ -65,8 +77,17 @@ export const PlaylistDetailsForm = ({
           onChange={(event) => setName(event.target.value)}
         />
       </Field>
-      <Field label="Description (optional)">
+      <Field
+        label={isDescriptionRequired ? "Description (required)" : "Description (optional)"}
+        error={
+          isSubmitted && isDescriptionMissing
+            ? "Spotify cannot remove a description. Write a new one instead."
+            : undefined
+        }
+      >
         <Textarea
+          ref={descriptionRef}
+          required={isDescriptionRequired}
           placeholder="Add a description"
           value={description}
           onChange={(event) => setDescription(event.target.value)}

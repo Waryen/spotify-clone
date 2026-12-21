@@ -60,7 +60,6 @@ export const createPlaylist = async ({ name, description }: NewPlaylist): Promis
 
 export interface PlaylistDetails {
   name: string;
-  /** Empty to remove it. */
   description: string;
 }
 
