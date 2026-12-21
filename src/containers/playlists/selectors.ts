@@ -30,3 +30,13 @@ export const selectPlaylistTracks = createSelector(
         }
       : { tracks: NO_TRACKS, status: RequestStatus.IDLE, hasMore: false, isDenied: false }
 );
+
+/** The tracks a playlist holds, as far as it is loaded, and those being added to it. */
+export const selectAddedUris = createSelector(
+  [selectTracksList, (_: RootState, playlistId: string) => playlistId],
+  (list, playlistId) => {
+    const tracks = list.playlistId === playlistId ? list.items : NO_TRACKS;
+    const pending = list.pendingAdditions.filter((addition) => addition.playlistId === playlistId);
+    return new Set([...tracks, ...pending.map(({ track }) => track)].map(({ uri }) => uri));
+  }
+);

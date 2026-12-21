@@ -1,20 +1,29 @@
 import { nanoid } from "@reduxjs/toolkit";
 import type { RouterHistory } from "@tanstack/react-router";
 import type { SagaIterator } from "redux-saga";
-import { call, put, select, takeEvery, takeLatest, takeLeading } from "redux-saga/effects";
+import { call, put, select, take, takeEvery, takeLatest, takeLeading } from "redux-saga/effects";
 
 import {
+  addTracks,
   createPlaylist as requestPlaylist,
   getPlaylists,
   getPlaylistTracks,
   SessionExpiredError,
   SpotifyError
 } from "@/services/spotify";
-import { getErrorMessage, loadPage, notifyError, optimisticUpdate } from "@/store/toolkit";
-import type { Playlist, Track } from "@/types/models";
-
-import { selectPlaylistsList, selectTracksList } from "./selectors";
 import {
+  getErrorMessage,
+  hasMorePages,
+  loadPage,
+  notifyError,
+  optimisticUpdate
+} from "@/store/toolkit";
+import type { Playlist, Track } from "@/types/models";
+import { RequestStatus } from "@/types/requests";
+
+import { selectPlaylist, selectPlaylistsList, selectTracksList } from "./selectors";
+import {
+  addTrackToPlaylist,
   createPlaylist,
   creationConfirmed,
   creationFailed,
@@ -27,9 +36,13 @@ import {
   closePlaylistTracks,
   loadMorePlaylistTracks,
   loadPlaylistTracks,
+  loadWholePlaylistTracks,
   playlistTracksFailed,
   playlistTracksLoaded,
-  type PlaylistTracksState
+  type PlaylistTracksState,
+  trackAdditionConfirmed,
+  trackAdditionFailed,
+  trackAdditionStarted
 } from "./tracksSlice";
 
 function* playlistsErrorSaga(error: unknown): SagaIterator<void> {
@@ -90,14 +103,48 @@ function* loadTracksPageSaga(playlistId: string): SagaIterator<void> {
   });
 }
 
+/** Loads every page of a playlist in turn, and waits to be asked again after a failure. */
+function* loadWholePlaylistSaga(playlistId: string): SagaIterator<void> {
+  for (;;) {
+    yield call(loadTracksPageSaga, playlistId);
+    const list: PlaylistTracksState = yield select(selectTracksList);
+    if (list.status === RequestStatus.ERROR) {
+      yield take(loadMorePlaylistTracks.type);
+    } else if (list.status === RequestStatus.SUCCESS && hasMorePages(list)) {
+      yield put(loadMorePlaylistTracks());
+    } else {
+      // Complete, or the session has expired and the user logs in again.
+      return;
+    }
+  }
+}
+
 /** Loads the pages of a playlist for as long as it is open. */
 function* openPlaylistSaga(
-  action: ReturnType<typeof loadPlaylistTracks | typeof closePlaylistTracks>
+  action: ReturnType<
+    typeof loadPlaylistTracks | typeof loadWholePlaylistTracks | typeof closePlaylistTracks
+  >
 ): SagaIterator<void> {
   // Closing a playlist only cancels its load.
-  if (!loadPlaylistTracks.match(action)) return;
-  yield call(loadTracksPageSaga, action.payload);
-  yield takeLeading(loadMorePlaylistTracks.type, loadTracksPageSaga, action.payload);
+  if (loadWholePlaylistTracks.match(action)) {
+    yield call(loadWholePlaylistSaga, action.payload);
+  } else if (loadPlaylistTracks.match(action)) {
+    yield call(loadTracksPageSaga, action.payload);
+    yield takeLeading(loadMorePlaylistTracks.type, loadTracksPageSaga, action.payload);
+  }
+}
+
+function* addTrackSaga({ payload }: ReturnType<typeof addTrackToPlaylist>): SagaIterator<void> {
+  const playlist: Playlist | undefined = yield select(selectPlaylist, payload.playlistId);
+  const name = playlist?.name ?? "the playlist";
+  yield call(optimisticUpdate<void>, {
+    apply: trackAdditionStarted(payload),
+    request: () => addTracks(payload.playlistId, [payload.track.uri]),
+    commit: () => trackAdditionConfirmed(payload),
+    rollback: trackAdditionFailed(payload),
+    successMessage: `Added to ${name}`,
+    errorMessage: `Could not add “${payload.track.name}” to ${name}`
+  });
 }
 
 export default function* playlistsSaga(history: RouterHistory): SagaIterator<void> {
@@ -105,6 +152,10 @@ export default function* playlistsSaga(history: RouterHistory): SagaIterator<voi
   yield takeLeading(loadPlaylists.type, loadPlaylistsSaga);
   yield takeEvery(createPlaylist.type, createPlaylistSaga);
   yield takeEvery(creationConfirmed.type, openNewPlaylistSaga, history);
+  yield takeEvery(addTrackToPlaylist.type, addTrackSaga);
   // Only the open playlist matters.
-  yield takeLatest([loadPlaylistTracks.type, closePlaylistTracks.type], openPlaylistSaga);
+  yield takeLatest(
+    [loadPlaylistTracks.type, loadWholePlaylistTracks.type, closePlaylistTracks.type],
+    openPlaylistSaga
+  );
 }

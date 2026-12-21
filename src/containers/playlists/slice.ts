@@ -11,6 +11,8 @@ import {
 import type { Playlist } from "@/types/models";
 import type { ListPage } from "@/types/pagination";
 
+import { type TrackAddition, trackAdditionFailed, trackAdditionStarted } from "./tracksSlice";
+
 /** A playlist that Spotify has not confirmed yet. Until then it has no ID, only a local key. */
 export interface PlaylistInCreation {
   key: string;
@@ -29,8 +31,16 @@ const removeInCreation = (state: PlaylistsState, key: string) => {
   state.inCreation = state.inCreation.filter((playlist) => playlist.key !== key);
 };
 
+const countTracks = (state: PlaylistsState, playlistId: string, change: number) => {
+  const playlist = state.items.find(({ id }) => id === playlistId);
+  if (playlist?.trackCount !== undefined) playlist.trackCount += change;
+};
+
 /** Asks for a new playlist. The saga turns it into the `creation…` actions below. */
 export const createPlaylist = createAction<NewPlaylist>("playlists/createPlaylist");
+
+/** Adds a track at the end of a playlist. The saga turns it into the `trackAddition…` actions. */
+export const addTrackToPlaylist = createAction<TrackAddition>("playlists/addTrackToPlaylist");
 
 const playlistsSlice = createSlice({
   name: "playlists",
@@ -63,6 +73,15 @@ const playlistsSlice = createSlice({
     creationFailed: (state, action: PayloadAction<string>) => {
       removeInCreation(state, action.payload);
     }
+  },
+  extraReducers: (builder) => {
+    builder
+      .addCase(trackAdditionStarted, (state, { payload }) =>
+        countTracks(state, payload.playlistId, 1)
+      )
+      .addCase(trackAdditionFailed, (state, { payload }) =>
+        countTracks(state, payload.playlistId, -1)
+      );
   }
 });
 

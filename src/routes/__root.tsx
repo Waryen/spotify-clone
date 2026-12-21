@@ -1,4 +1,11 @@
-import { createRootRoute, Link, Outlet, useNavigate, useParams } from "@tanstack/react-router";
+import {
+  createRootRoute,
+  Link,
+  Outlet,
+  useChildMatches,
+  useNavigate,
+  useParams
+} from "@tanstack/react-router";
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 import { House } from "lucide-react";
 import { z } from "zod";
@@ -7,6 +14,7 @@ import { AppShell, Button, SearchField } from "@/ui";
 
 import { CreatePlaylist } from "./-CreatePlaylist";
 import { Library } from "./-Library";
+import { SearchResults } from "./-SearchResults";
 
 /** The search every page has. An empty one means no search. */
 const searchSchema = z.object({
@@ -22,6 +30,8 @@ const RootLayout = () => {
   const { q = "" } = Route.useSearch();
   const { playlistId } = useParams({ strict: false });
   const navigate = useNavigate();
+  // A URL that matches no page shows that it does not exist, search or not.
+  const isPage = useChildMatches({ select: (matches) => matches.length > 0 });
 
   const search = (text: string) => {
     const query = text.trim() || undefined;
@@ -53,7 +63,8 @@ const RootLayout = () => {
         sidebarAction={<CreatePlaylist />}
         sidebar={<Library />}
       >
-        <Outlet />
+        {/* Here, not in each page, so that the results stay when a playlist is selected. */}
+        {q && isPage ? <SearchResults query={q} playlistId={playlistId} /> : <Outlet />}
       </AppShell>
       {/* Renders nothing in production. */}
       <TanStackRouterDevtools />

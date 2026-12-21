@@ -65,7 +65,7 @@ describe("the library", () => {
   it("opens a playlist with the Enter key", async () => {
     const user = userEvent.setup();
     answerWith({ id: "p1", name: "Mix" });
-    const { history } = renderWithProviders(undefined, { url: "/?q=ada" });
+    const { history } = renderWithProviders(undefined, { url: "/" });
     const link = await screen.findByRole("link", { name: /^Mix/ });
     expect(link).not.toHaveAttribute("aria-current");
 

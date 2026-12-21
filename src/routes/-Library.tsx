@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useParams, useSearch } from "@tanstack/react-router";
 
 import { usePlaylists } from "@/containers/playlists";
 import { RequestStatus } from "@/types/requests";
@@ -10,6 +10,11 @@ import { withTrackCount } from "./-withTrackCount";
 export const Library = () => {
   const { playlists, playlistsInCreation, status, hasMore, loadMore } = usePlaylists();
   const isEmpty = playlists.length === 0 && playlistsInCreation.length === 0;
+  const { playlistId } = useParams({ strict: false });
+  const { q } = useSearch({ strict: false });
+  // A search without a playlist asks for one to add its results to, so it stays. Otherwise selecting
+  // a playlist leaves the search to show its tracks.
+  const search = playlistId === undefined && q ? { q } : undefined;
 
   if (isEmpty && status === RequestStatus.ERROR) {
     return (
@@ -55,6 +60,7 @@ export const Library = () => {
             <Link
               to="/playlists/$playlistId"
               params={{ playlistId: id }}
+              search={search}
               activeOptions={{ exact: true, includeSearch: false }}
             />
           </MediaLink>
