@@ -1,164 +1,121 @@
-import { Page } from "@playwright/test";
+import { type App, expect, test } from "./fixtures";
 
-import { createError, createPage, createPlaylistResponse } from "../src/testing/fixtures";
-import { expect, test } from "./fixtures";
+const CREATE = "POST /me/playlists";
 
-const PLAYLISTS_URL = /^https:\/\/api\.spotify\.com\/v1\/me\/playlists(\?|$)/;
-const NEW_ITEMS_URL = /^https:\/\/api\.spotify\.com\/v1\/playlists\/new\/items\?/;
-
-const library = (page: Page) => page.getByRole("complementary", { name: "Your Library" });
-const items = (page: Page) => library(page).getByRole("listitem");
-const opener = (page: Page) => library(page).getByRole("button", { name: "Create" });
-const dialog = (page: Page) => page.getByRole("dialog", { name: "Create playlist" });
-const nameField = (page: Page) => dialog(page).getByRole("textbox", { name: /^Name/ });
-const toasts = (page: Page) => page.getByRole("region", { name: /notifications/i });
-
-/** Answers the creations once `confirmation` is resolved, and returns what they have sent. */
-const mockCreation = async (
-  page: Page,
-  { status = 201, confirmation }: { status?: number; confirmation?: Promise<void> } = {}
-) => {
-  const bodies: { name: string; description?: string }[] = [];
-  await page.route(PLAYLISTS_URL, async (route) => {
-    if (route.request().method() !== "POST") return route.fallback();
-    const body = route.request().postDataJSON();
-    bodies.push(body);
-    await confirmation;
-    await route.fulfill({
-      status,
-      json:
-        status === 201
-          ? createPlaylistResponse({ id: "new", description: null, ...body })
-          : createError(status, "Mocked failure")
-    });
-  });
-  await page.route(NEW_ITEMS_URL, (route) => route.fulfill({ json: createPage([]) }));
-  return bodies;
+/** Fills the dialog of the "Create" button of the library, and submits it. */
+const create = async ({ library, dialog }: App, name: string) => {
+  await library.getByRole("button", { name: "Create" }).click();
+  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByLabel("Name").press("Enter");
 };
 
-for (const colorScheme of ["light", "dark"] as const) {
-  test(`a playlist is created with the keyboard in the ${colorScheme} theme`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme });
-    const confirmation = Promise.withResolvers<void>();
-    const bodies = await mockCreation(page, { confirmation: confirmation.promise });
-    await page.goto("/");
-    await expect(items(page)).toHaveCount(2);
-
-    await opener(page).press("Enter");
-    await expect(nameField(page)).toBeFocused();
-    await page.keyboard.type("Rock");
-    await page.keyboard.press("Tab");
-    await page.keyboard.type("Loud songs");
-    await nameField(page).press("Enter");
-
-    await expect(dialog(page)).toHaveCount(0);
-    await expect(items(page)).toHaveText([/^Rock/, /^Mix/, /^Focus/]);
-    // It has no page yet.
-    await expect(items(page).first().getByRole("link")).toHaveCount(0);
-    await expect(page).toHaveURL("/");
-    confirmation.resolve();
-
-    await expect(page).toHaveURL("/playlists/new");
-    const main = page.getByRole("main");
-    await expect(main.getByRole("heading", { level: 1, name: "Rock" })).toBeVisible();
-    await expect(main).toContainText("Loud songs");
-    await expect(main).toContainText("There are no tracks in this playlist yet.");
-    await expect(toasts(page)).toContainText("Playlist created");
-    await expect(items(page)).toHaveText([/^Rock/, /^Mix/, /^Focus/]);
-    await expect(items(page).first().getByRole("link")).toHaveAttribute("aria-current", "page");
-    expect(bodies).toEqual([{ name: "Rock", description: "Loud songs" }]);
-  });
-}
-
-test("a playlist needs a name, but no description", async ({ page }) => {
-  const bodies = await mockCreation(page);
+test("a playlist is created with the keyboard @themes", async ({ page, spotify, app }) => {
+  const confirm = await spotify.intercept(CREATE, { held: true });
+  const items = app.library.getByRole("listitem");
   await page.goto("/");
-  await opener(page).click();
-  const submit = dialog(page).getByRole("button", { name: "Create" });
+  await expect(items).toHaveCount(2);
 
-  await nameField(page).fill("   ");
-  await submit.click();
-  await expect(nameField(page)).toHaveAccessibleDescription("Enter a name for the playlist.");
-  await expect(nameField(page)).toBeFocused();
-  await expect(dialog(page).getByText("Enter a name for the playlist.")).toBeVisible();
-  expect(bodies).toEqual([]);
+  await app.library.getByRole("button", { name: "Create" }).press("Enter");
+  await expect(app.dialog).toHaveAccessibleName("Create playlist");
+  await expect(app.dialog.getByLabel("Name")).toBeFocused();
+  await page.keyboard.type("Rock");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("Loud songs");
+  await app.dialog.getByLabel("Name").press("Enter");
 
-  await nameField(page).fill("Rock");
-  await submit.click();
-  await expect(page).toHaveURL("/playlists/new");
-  expect(bodies).toEqual([{ name: "Rock" }]);
+  await expect(app.dialog).toHaveCount(0);
+  await expect(items).toHaveText([/^Rock/, /^Mix/, /^Focus/]);
+  // It has no page yet.
+  await expect(items.first().getByRole("link")).toHaveCount(0);
+  await expect(page).toHaveURL("/");
+  confirm();
+
+  await expect(page).toHaveURL("/playlists/new-1");
+  await expect(app.heading).toHaveText("Rock");
+  await expect(app.main).toContainText("Loud songs");
+  await expect(app.main).toContainText("There are no tracks in this playlist yet.");
+  await expect(app.toasts).toContainText("Playlist created");
+  await expect(app.links).toHaveText([/^Rock/, /^Mix/, /^Focus/]);
+  await expect(app.links.first()).toHaveAttribute("aria-current", "page");
+  expect(spotify.bodies(CREATE)).toEqual([{ name: "Rock", description: "Loud songs" }]);
 });
 
-test("a playlist Spotify rejects leaves the library, with an error", async ({ page }) => {
-  const confirmation = Promise.withResolvers<void>();
-  await mockCreation(page, { status: 500, confirmation: confirmation.promise });
+test("a playlist needs a name, but no description", async ({ page, spotify, app }) => {
   await page.goto("/");
-  await opener(page).click();
-  await nameField(page).fill("Rock");
-  await nameField(page).press("Enter");
-  await expect(items(page)).toHaveText([/^Rock/, /^Mix/, /^Focus/]);
+  await create(app, "   ");
 
-  confirmation.resolve();
+  const name = app.dialog.getByLabel("Name");
+  await expect(name).toHaveAccessibleDescription("Enter a name for the playlist.");
+  await expect(name).toBeFocused();
+  await expect(app.dialog.getByText("Enter a name for the playlist.")).toBeVisible();
+  expect(spotify.bodies(CREATE)).toEqual([]);
 
-  await expect(toasts(page)).toContainText("Could not create the playlist");
-  await expect(items(page)).toHaveText([/^Mix/, /^Focus/]);
+  await name.fill("Rock");
+  await app.dialog.getByRole("button", { name: "Create" }).click();
+  await expect(page).toHaveURL("/playlists/new-1");
+  expect(spotify.bodies(CREATE)).toEqual([{ name: "Rock" }]);
+});
+
+test("a playlist Spotify rejects leaves the library, with an error", async ({
+  page,
+  spotify,
+  app
+}) => {
+  const reject = await spotify.intercept(CREATE, { status: 500, held: true });
+  await page.goto("/");
+  await create(app, "Rock");
+  await expect(app.library.getByRole("listitem")).toHaveText([/^Rock/, /^Mix/, /^Focus/]);
+
+  reject();
+
+  await expect(app.toasts).toContainText("Could not create the playlist");
+  await expect(app.library.getByRole("listitem")).toHaveText([/^Mix/, /^Focus/]);
   await expect(page).toHaveURL("/");
 });
 
-test("closing the dialog creates nothing and gives the focus back", async ({ page }) => {
-  const bodies = await mockCreation(page);
+test("closing the dialog creates nothing and gives the focus back", async ({
+  page,
+  spotify,
+  app
+}) => {
   await page.goto("/");
-  const ways = [
-    () => page.keyboard.press("Escape"),
-    () => dialog(page).getByRole("button", { name: "Cancel" }).click(),
-    () => dialog(page).getByRole("button", { name: "Close" }).click()
-  ];
+  const opener = app.library.getByRole("button", { name: "Create" });
 
-  for (const close of ways) {
-    await opener(page).click();
-    await nameField(page).fill("Rock");
+  for (const close of [
+    () => page.keyboard.press("Escape"),
+    () => app.dialog.getByRole("button", { name: "Cancel" }).click(),
+    () => app.dialog.getByRole("button", { name: "Close" }).click()
+  ]) {
+    await opener.click();
+    await app.dialog.getByLabel("Name").fill("Rock");
     await close();
-    await expect(dialog(page)).toHaveCount(0);
-    await expect(opener(page)).toBeFocused();
+    await expect(app.dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
   }
 
-  await expect(items(page)).toHaveCount(2);
-  expect(bodies).toEqual([]);
+  await expect(app.links).toHaveCount(2);
+  expect(spotify.bodies(CREATE)).toEqual([]);
 });
 
 test("several playlists are created at the same time, even with the same name", async ({
-  page
+  page,
+  spotify,
+  app
 }) => {
-  const confirmations = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-  let created = 0;
-  await page.route(PLAYLISTS_URL, async (route) => {
-    if (route.request().method() !== "POST") return route.fallback();
-    const id = `new-${++created}`;
-    await confirmations[created - 1].promise;
-    await route.fulfill({
-      status: 201,
-      json: createPlaylistResponse({ id, description: null, ...route.request().postDataJSON() })
-    });
-  });
-  await page.route(/^https:\/\/api\.spotify\.com\/v1\/playlists\/new-\d\/items\?/, (route) =>
-    route.fulfill({ json: createPage([]) })
-  );
+  // The last interception takes the first call.
+  const confirmSecond = await spotify.intercept(CREATE, { held: true, once: true });
+  const confirmFirst = await spotify.intercept(CREATE, { held: true, once: true });
   await page.goto("/");
 
   for (const count of [3, 4]) {
-    await opener(page).click();
-    await nameField(page).fill("Rock");
-    await nameField(page).press("Enter");
-    await expect(dialog(page)).toHaveCount(0);
-    await expect(items(page)).toHaveCount(count);
+    await create(app, "Rock");
+    await expect(app.dialog).toHaveCount(0);
+    await expect(app.library.getByRole("listitem")).toHaveCount(count);
   }
-  await expect(items(page)).toHaveText([/^Rock/, /^Rock/, /^Mix/, /^Focus/]);
 
-  confirmations[1].resolve();
-  await expect(page).toHaveURL("/playlists/new-2");
-  confirmations[0].resolve();
+  confirmSecond();
   await expect(page).toHaveURL("/playlists/new-1");
-
-  await expect(items(page)).toHaveText([/^Rock/, /^Rock/, /^Mix/, /^Focus/]);
-  await expect(items(page).getByRole("link", { name: /^Rock/ })).toHaveCount(2);
+  confirmFirst();
+  await expect(page).toHaveURL("/playlists/new-2");
+  await expect(app.links).toHaveText([/^Rock/, /^Rock/, /^Mix/, /^Focus/]);
 });

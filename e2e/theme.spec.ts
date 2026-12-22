@@ -1,95 +1,74 @@
-import { Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
 
-import { createError } from "../src/testing/fixtures";
 import { expect, test } from "./fixtures";
 
-const BACKGROUNDS = { light: "rgb(255, 255, 255)", dark: "rgb(18, 18, 18)" } as const;
-const BACKGROUND_COLORS = { light: "#ffffff", dark: "#121212" } as const;
+type Theme = "light" | "dark";
+type Choice = "Light" | "Dark" | "System";
 
-for (const colorScheme of ["light", "dark"] as const) {
-  test.describe(`with a ${colorScheme} system theme`, () => {
-    test.use({ colorScheme });
+const BACKGROUNDS = { light: "rgb(255, 255, 255)", dark: "rgb(18, 18, 18)" };
+const SURFACES = { light: "rgb(255, 255, 255)", dark: "rgb(31, 31, 31)" };
 
-    test("the page has the right theme before React loads", async ({ page }) => {
-      // Without the entry point, only the HTML and its stylesheets are applied.
-      await page.route("**/src/index.tsx*", (route) => route.abort());
-
-      await page.goto("/");
-
-      await expect(page.locator("#root")).toBeEmpty();
-      await expect(page.locator("body")).toHaveCSS("background-color", BACKGROUNDS[colorScheme]);
-    });
-  });
-}
-
-test("the page follows a change of the system theme", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "light" });
-  await page.goto("/");
-  await expect(page.locator("body")).toHaveCSS("background-color", BACKGROUNDS.light);
-
-  await page.emulateMedia({ colorScheme: "dark" });
-
-  await expect(page.locator("body")).toHaveCSS("background-color", BACKGROUNDS.dark);
-});
-
-const SURFACES = { light: "rgb(255, 255, 255)", dark: "rgb(31, 31, 31)" } as const;
-const THEME_LABELS = { light: "Light", dark: "Dark", system: "System" } as const;
-
-const themeSwitch = (page: Page) => page.getByRole("button", { name: /^Theme: / });
-
-/** Chooses a theme with the keyboard, from the theme switch. */
-const chooseTheme = async (page: Page, theme: keyof typeof THEME_LABELS) => {
-  await themeSwitch(page).focus();
-  await page.keyboard.press("Enter");
-  const option = page.getByRole("menuitemradio", { name: THEME_LABELS[theme] });
-  await option.focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("menu")).toHaveCount(0);
-  await expect(themeSwitch(page)).toBeFocused();
-};
-
-/** The colours the browser paints its own interface with, in the current system theme. */
-const themeColor = (page: Page) =>
-  page.evaluate(
+const expectColors = async (page: Page, theme: Theme) => {
+  await expect(page.locator("body")).toHaveCSS("background-color", BACKGROUNDS[theme]);
+  // The browser paints its own interface with it.
+  const themeColor = await page.evaluate(
     () =>
       [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')].find(
-        (meta) => !meta.media || matchMedia(meta.media).matches
+        ({ media }) => !media || matchMedia(media).matches
       )?.content
   );
+  expect(themeColor).toBe({ light: "#ffffff", dark: "#121212" }[theme]);
+};
 
-for (const [system, chosen] of [
-  ["light", "dark"],
-  ["dark", "light"]
+/** Checks what the theme switch announces, and the colours. */
+const expectTheme = async (page: Page, choice: Choice, theme: Theme) => {
+  await expect(page.getByRole("button", { name: `Theme: ${choice}` })).toBeVisible();
+  await expectColors(page, theme);
+};
+
+/** Chooses a theme with the keyboard, from the theme switch. */
+const choose = async (page: Page, choice: Choice) => {
+  await page.getByRole("button", { name: /^Theme: / }).press("Enter");
+  await page.getByRole("menuitemradio", { name: choice }).press("Enter");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: `Theme: ${choice}` })).toBeFocused();
+};
+
+/** Without the entry point, only the HTML, its inline script and its stylesheets are applied. */
+const expectColorsBeforeReact = async (page: Page, theme: Theme) => {
+  await page.route("**/src/index.tsx*", (route) => route.abort());
+  await page.goto("/");
+  await expect(page.locator("#root")).toBeEmpty();
+  await expectColors(page, theme);
+};
+
+for (const [system, chosen, choice] of [
+  ["light", "dark", "Dark"],
+  ["dark", "light", "Light"]
 ] as const) {
   test.describe(`with a ${system} system theme`, () => {
     test.use({ colorScheme: system });
 
-    test(`the ${chosen} theme switches the whole app, toasts and dialogs included`, async ({
-      page
+    test("the page has the right theme before React loads", ({ page }) =>
+      expectColorsBeforeReact(page, system));
+
+    test(`the ${chosen} theme switches the whole app, and stays`, async ({
+      page,
+      spotify,
+      app
     }) => {
-      // Creating a playlist fails, to show a toast.
-      await page.route(/^https:\/\/api\.spotify\.com\/v1\/me\/playlists(\?|$)/, (route) =>
-        route.request().method() === "POST"
-          ? route.fulfill({ status: 500, json: createError(500, "Mocked failure") })
-          : route.fallback()
-      );
+      // To show a toast.
+      await spotify.intercept("POST /me/playlists", { status: 500 });
       await page.goto("/");
-      await expect(themeSwitch(page)).toHaveAccessibleName("Theme: System");
-      expect(await themeColor(page)).toBe(BACKGROUND_COLORS[system]);
+      await expectTheme(page, "System", system);
 
-      await chooseTheme(page, chosen);
+      await choose(page, choice);
+      await expectTheme(page, choice, chosen);
 
-      await expect(themeSwitch(page)).toHaveAccessibleName(`Theme: ${THEME_LABELS[chosen]}`);
-      await expect(page.locator("body")).toHaveCSS("background-color", BACKGROUNDS[chosen]);
-      expect(await themeColor(page)).toBe(BACKGROUND_COLORS[chosen]);
-
-      const library = page.getByRole("complementary", { name: "Your Library" });
-      await library.getByRole("button", { name: "Create" }).click();
-      const dialog = page.getByRole("dialog", { name: "Create playlist" });
-      await expect(dialog).toHaveCSS("background-color", SURFACES[chosen]);
-      await dialog.getByRole("textbox", { name: /^Name/ }).fill("Rock");
-      await dialog.getByRole("textbox", { name: /^Name/ }).press("Enter");
-
+      await app.library.getByRole("button", { name: "Create" }).click();
+      await expect(app.dialog).toHaveCSS("background-color", SURFACES[chosen]);
+      await app.dialog.getByLabel("Name").fill("Rock");
+      await app.dialog.getByLabel("Name").press("Enter");
       const toast = page.locator("[data-sonner-toast]");
       await expect(toast).toContainText("Could not create the playlist");
       await expect(toast).toHaveCSS("background-color", SURFACES[chosen]);
@@ -97,82 +76,54 @@ for (const [system, chosen] of [
         "data-sonner-theme",
         chosen
       );
-    });
-
-    test(`the ${chosen} theme is used from the first paint after a reload`, async ({ page }) => {
-      await page.goto("/");
-      await chooseTheme(page, chosen);
-
-      // Without the entry point, only the HTML, its inline script and its stylesheets are applied.
-      await page.route("**/src/index.tsx*", (route) => route.abort());
-      await page.reload();
-
-      await expect(page.locator("#root")).toBeEmpty();
-      await expect(page.locator("body")).toHaveCSS("background-color", BACKGROUNDS[chosen]);
-      expect(await themeColor(page)).toBe(BACKGROUND_COLORS[chosen]);
-    });
-
-    test(`the ${chosen} theme stays when the system theme changes`, async ({ page }) => {
-      await page.goto("/");
-      await chooseTheme(page, chosen);
 
       await page.emulateMedia({ colorScheme: chosen });
       await page.emulateMedia({ colorScheme: system });
-
-      await expect(page.locator("body")).toHaveCSS("background-color", BACKGROUNDS[chosen]);
+      await expectTheme(page, choice, chosen);
+      await expectColorsBeforeReact(page, chosen);
     });
   });
 }
 
 test("going back to System follows the system theme again, after a reload too", async ({
-  page
+  page,
+  app
 }) => {
-  await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
-  await chooseTheme(page, "dark");
+  await choose(page, "Dark");
   await page.reload();
-  await expect(themeSwitch(page)).toHaveAccessibleName("Theme: Dark");
+  await expectTheme(page, "Dark", "dark");
 
-  await chooseTheme(page, "system");
-  await expect(page.locator("body")).toHaveCSS("background-color", BACKGROUNDS.light);
+  await choose(page, "System");
+  await expectTheme(page, "System", "light");
   await page.reload();
-  await expect(themeSwitch(page)).toHaveAccessibleName("Theme: System");
   await page.emulateMedia({ colorScheme: "dark" });
-
-  await expect(page.locator("body")).toHaveCSS("background-color", BACKGROUNDS.dark);
-  expect(await themeColor(page)).toBe(BACKGROUND_COLORS.dark);
+  await expectTheme(page, "System", "dark");
 });
 
-test("a saved value that is not a theme is ignored", async ({ page }) => {
+test("a saved value that is not a theme is ignored", async ({ page, app }) => {
   await page.addInitScript(() => localStorage.setItem("theme", "purple"));
-  await page.emulateMedia({ colorScheme: "dark" });
-
   await page.goto("/");
-
-  await expect(themeSwitch(page)).toHaveAccessibleName("Theme: System");
-  await expect(page.locator("body")).toHaveCSS("background-color", BACKGROUNDS.dark);
+  await expectTheme(page, "System", "light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expectTheme(page, "System", "dark");
 });
 
-test("a theme chosen in another tab is followed", async ({ page, context }) => {
-  await page.emulateMedia({ colorScheme: "light" });
+test("a theme chosen in another tab is followed", async ({ page, context, app }) => {
   await page.goto("/");
-  await expect(themeSwitch(page)).toHaveAccessibleName("Theme: System");
+  await expectTheme(page, "System", "light");
 
   // A page of the same origin that makes no call to Spotify.
   const otherTab = await context.newPage();
   await otherTab.goto("/robots.txt");
   await otherTab.evaluate(() => localStorage.setItem("theme", "dark"));
-
-  await expect(themeSwitch(page)).toHaveAccessibleName("Theme: Dark");
-  await expect(page.locator("body")).toHaveCSS("background-color", BACKGROUNDS.dark);
+  await expectTheme(page, "Dark", "dark");
 
   await otherTab.evaluate(() => localStorage.removeItem("theme"));
-
-  await expect(themeSwitch(page)).toHaveAccessibleName("Theme: System");
-  await expect(page.locator("body")).toHaveCSS("background-color", BACKGROUNDS.light);
+  await expectTheme(page, "System", "light");
 });
 
-test("a theme is still applied when the browser cannot save it", async ({ page }) => {
+test("a theme is still applied when the browser cannot save it", async ({ page, app }) => {
   await page.addInitScript(() => {
     const setItem = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
@@ -180,16 +131,11 @@ test("a theme is still applied when the browser cannot save it", async ({ page }
       return setItem.call(this, key, value);
     };
   });
-  await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
 
-  await chooseTheme(page, "dark");
-
-  await expect(themeSwitch(page)).toHaveAccessibleName("Theme: Dark");
-  await expect(page.locator("body")).toHaveCSS("background-color", BACKGROUNDS.dark);
+  await choose(page, "Dark");
+  await expectTheme(page, "Dark", "dark");
 
   await page.reload();
-
-  await expect(themeSwitch(page)).toHaveAccessibleName("Theme: System");
-  await expect(page.locator("body")).toHaveCSS("background-color", BACKGROUNDS.light);
+  await expectTheme(page, "System", "light");
 });

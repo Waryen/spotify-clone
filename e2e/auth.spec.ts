@@ -1,89 +1,87 @@
-import { Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
 
-import { createError, createToken } from "../src/testing/fixtures";
-import {
-  ACCESS_TOKEN,
-  allowRefresh,
-  expect,
-  expireToken,
-  NEW_TOKEN,
-  test,
-  TOKEN_URL
-} from "./fixtures";
+import { ACCESS_TOKEN, expect, test } from "./fixtures";
 
+const NEW_TOKEN = "refreshed-access-token";
+const TOKEN_URL = "https://accounts.spotify.com/api/token";
 const LOGIN_URL = /^https:\/\/accounts\.spotify\.com\/authorize\?/;
 
-const heading = (page: Page) => page.getByRole("heading", { level: 1, name: "Spotify Clone" });
-/** The app loads the user, then the playlists. */
-const playlists = (page: Page) => page.getByRole("navigation", { name: "Playlists" });
-const storedToken = (page: Page) => page.evaluate(() => localStorage.getItem("access_token"));
+const stored = (page: Page, key: string) => page.evaluate((key) => localStorage.getItem(key), key);
+/** What a page starts with in its storage, instead of a valid token. */
+const store = (page: Page, key: string, value: string) =>
+  page.addInitScript(([key, value]) => localStorage.setItem(key, value), [key, value]);
 
-test("a token Spotify rejects is refreshed and the request retried", async ({ page }) => {
-  const tokens = await expireToken(page);
-  await allowRefresh(page);
-
-  await page.goto("/");
-
-  await expect(heading(page)).toBeVisible();
-  await expect(playlists(page)).toBeVisible();
-  expect(tokens).toEqual([ACCESS_TOKEN, NEW_TOKEN, NEW_TOKEN].map((token) => `Bearer ${token}`));
-  expect(await storedToken(page)).toBe(NEW_TOKEN);
-});
-
-test("a saved token that has expired is refreshed before it is used", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("expires_at", "0"));
-  const tokens = await expireToken(page);
-  await allowRefresh(page);
-
-  await page.goto("/");
-
-  await expect(heading(page)).toBeVisible();
-  await expect(playlists(page)).toBeVisible();
-  expect(tokens).toEqual([NEW_TOKEN, NEW_TOKEN].map((token) => `Bearer ${token}`));
-});
-
-test("the user logs in again when the token cannot be refreshed", async ({ page }) => {
-  await expireToken(page);
-  await page.route(TOKEN_URL, (route) =>
-    route.fulfill({ status: 400, json: { error: "invalid_grant" } })
+/** Answers a refresh, or the code of a login. */
+const answerToken = (page: Page, status = 200, json: object = { access_token: NEW_TOKEN }) =>
+  page.route(TOKEN_URL, (route) =>
+    route.fulfill({ status, json: { refresh_token: "new-refresh", expires_in: 3600, ...json } })
   );
-  await page.route(LOGIN_URL, (route) => route.fulfill({ body: "The Spotify login" }));
-  const login = page.waitForRequest(LOGIN_URL);
+
+/** Redirects each login to the app, with the next of `answers`. */
+const answerLogins = (page: Page, ...answers: string[]) =>
+  page.route(LOGIN_URL, (route) => {
+    const redirectUri = new URL(route.request().url()).searchParams.get("redirect_uri");
+    const location = `${redirectUri}/?${answers.shift()}`;
+    return route.fulfill({ status: 302, headers: { location } });
+  });
+
+/** The tokens the app sends to the API. */
+const recordTokens = (page: Page) => {
+  const tokens: string[] = [];
+  page.on("request", (request) => {
+    const { authorization } = request.headers();
+    if (request.url().includes("//api.")) tokens.push(authorization.replace("Bearer ", ""));
+  });
+  return tokens;
+};
+
+test("a token Spotify rejects is refreshed and the request retried", async ({
+  page,
+  spotify,
+  app
+}) => {
+  spotify.accessToken = NEW_TOKEN;
+  await answerToken(page);
+  const tokens = recordTokens(page);
 
   await page.goto("/");
 
-  const { searchParams } = new URL((await login).url());
+  await expect(app.links).toHaveCount(2);
+  expect(tokens).toEqual([ACCESS_TOKEN, NEW_TOKEN, NEW_TOKEN]);
+  expect(await stored(page, "access_token")).toBe(NEW_TOKEN);
+});
+
+test("a saved token that has expired is refreshed before it is used", async ({ page, app }) => {
+  await store(page, "expires_at", "0");
+  await answerToken(page);
+  const tokens = recordTokens(page);
+
+  await page.goto("/");
+
+  await expect(app.links).toHaveCount(2);
+  expect(tokens).toEqual([NEW_TOKEN, NEW_TOKEN]);
+});
+
+test("the user logs in again when the token cannot be refreshed", async ({ page, spotify }) => {
+  spotify.accessToken = NEW_TOKEN;
+  await answerToken(page, 400, { error: "invalid_grant" });
+  await page.route(LOGIN_URL, (route) => route.fulfill({ body: "The Spotify login" }));
+
+  await page.goto("/");
+  await page.waitForURL(LOGIN_URL);
+
+  const { searchParams } = new URL(page.url());
   expect(searchParams.get("response_type")).toBe("code");
   expect(searchParams.get("scope")).toContain("playlist-read-private playlist-modify-private");
 });
 
-test("the user returns to the page they wanted after logging in", async ({ page }) => {
-  await page.addInitScript(() => localStorage.removeItem("access_token"));
-  await page.route(LOGIN_URL, (route) => {
-    const redirectUri = new URL(route.request().url()).searchParams.get("redirect_uri");
-    return route.fulfill({ status: 302, headers: { location: `${redirectUri}/?code=e2e-code` } });
-  });
-  await allowRefresh(page);
-
-  await page.goto("/playlists/p1?sort=title");
-
-  await expect(page.getByRole("heading", { level: 1, name: "Mix" })).toBeVisible();
-  await expect(page).toHaveURL("/playlists/p1?sort=title");
-  expect(await storedToken(page)).toBe(NEW_TOKEN);
-});
-
 test("a refused login is explained, and the next one returns to the page they wanted", async ({
-  page
+  page,
+  app
 }) => {
-  await page.addInitScript(() => localStorage.removeItem("access_token"));
-  let isRefused = true;
-  await page.route(LOGIN_URL, (route) => {
-    const redirectUri = new URL(route.request().url()).searchParams.get("redirect_uri");
-    const answer = isRefused ? "error=access_denied" : "code=e2e-code";
-    isRefused = false;
-    return route.fulfill({ status: 302, headers: { location: `${redirectUri}/?${answer}` } });
-  });
-  await allowRefresh(page);
+  await store(page, "access_token", "");
+  await answerLogins(page, "error=access_denied", "code=e2e-code");
+  await answerToken(page);
 
   await page.goto("/playlists/p1?sort=title");
 
@@ -94,22 +92,18 @@ test("a refused login is explained, and the next one returns to the page they wa
 
   await page.reload();
 
-  await expect(page.getByRole("heading", { level: 1, name: "Mix" })).toBeVisible();
+  await expect(app.heading).toHaveText("Mix");
   await expect(page).toHaveURL("/playlists/p1?sort=title");
+  expect(await stored(page, "access_token")).toBe(NEW_TOKEN);
 });
 
 test("a login code Spotify rejects is reported, and leaves the URL", async ({ page }) => {
-  await page.addInitScript(() => localStorage.removeItem("access_token"));
-  await page.route(LOGIN_URL, (route) => {
-    const redirectUri = new URL(route.request().url()).searchParams.get("redirect_uri");
-    return route.fulfill({ status: 302, headers: { location: `${redirectUri}/?code=e2e-code` } });
+  await store(page, "access_token", "");
+  await answerLogins(page, "code=e2e-code");
+  await answerToken(page, 400, {
+    error: "invalid_grant",
+    error_description: "Invalid authorization code"
   });
-  await page.route(TOKEN_URL, (route) =>
-    route.fulfill({
-      status: 400,
-      json: { error: "invalid_grant", error_description: "Invalid authorization code" }
-    })
-  );
 
   await page.goto("/");
 
@@ -119,57 +113,43 @@ test("a login code Spotify rejects is reported, and leaves the URL", async ({ pa
   await expect(page).toHaveURL("/");
 });
 
-test("requests that Spotify rejects at the same time share one refresh", async ({ page }) => {
-  // The user loads with the saved token. The library and the search then find it expired, and
-  // their rejections are held until both have arrived.
-  const rejected: string[] = [];
-  const bothRejected = Promise.withResolvers<void>();
-  await page.route("https://api.spotify.com/v1/**", async (route) => {
-    const { pathname } = new URL(route.request().url());
-    const { authorization } = route.request().headers();
-    if (pathname === "/v1/me" || authorization === `Bearer ${NEW_TOKEN}`) return route.fallback();
-    rejected.push(pathname);
-    if (new Set(rejected).size === 2) bothRejected.resolve();
-    await bothRejected.promise;
-    return route.fulfill({ status: 401, json: createError(401, "The access token expired") });
-  });
+test("requests that Spotify rejects at the same time share one refresh", async ({
+  page,
+  spotify,
+  app
+}) => {
+  const calls = ["GET /me/playlists", "GET /search"];
+  const rejections = await Promise.all(
+    calls.map((call) => spotify.intercept(call, { status: 401, held: true }))
+  );
+  await answerToken(page);
   let refreshes = 0;
-  await page.route(TOKEN_URL, (route) => {
-    refreshes++;
-    return route.fulfill({ json: createToken({ access_token: NEW_TOKEN }) });
-  });
+  page.on("request", (request) => (refreshes += Number(request.url() === TOKEN_URL)));
 
   await page.goto("/?q=ada");
+  for (const call of calls) await expect.poll(() => spotify.offsets(call)).toEqual([0]);
+  for (const reject of rejections) reject();
 
-  await expect(playlists(page)).toBeVisible();
-  await expect(page.getByRole("main").getByRole("rowheader").first()).toBeVisible();
-  expect(new Set(rejected)).toEqual(new Set(["/v1/me/playlists", "/v1/search"]));
+  await expect(app.links).toHaveCount(2);
+  await expect(app.titles).toHaveCount(3);
   expect(refreshes).toBe(1);
 });
 
-test("a refresh that fails for a temporary reason keeps the session", async ({ page }) => {
-  await expireToken(page);
-  await page.route(TOKEN_URL, (route) =>
-    route.fulfill({ status: 503, json: { error: "temporarily_unavailable" } })
-  );
-  const logins: string[] = [];
-  await page.route(LOGIN_URL, (route) => {
-    logins.push(route.request().url());
-    return route.fulfill({ body: "The Spotify login" });
-  });
+test("a refresh that fails for a temporary reason keeps the session", async ({ page, spotify }) => {
+  spotify.accessToken = NEW_TOKEN;
+  await answerToken(page, 503, { error: "temporarily_unavailable" });
 
   await page.goto("/");
 
+  // On the page of the app still, not on the login.
   await expect(page.getByRole("alert")).toContainText("Authentication failed.");
-  expect(logins).toEqual([]);
-  expect(await page.evaluate(() => localStorage.getItem("refresh_token"))).toBe(
-    "e2e-refresh-token"
-  );
+  await expect(page).toHaveURL("/");
+  expect(await stored(page, "refresh_token")).toBe("e2e-refresh-token");
 });
 
-test("the token another tab has just refreshed is used", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("expires_at", "0"));
-  await expireToken(page);
+test("the token another tab has just refreshed is used", async ({ page, spotify, app }) => {
+  await store(page, "expires_at", "0");
+  spotify.accessToken = NEW_TOKEN;
   // The other tab used the refresh token first, and saved the new one.
   await page.route(TOKEN_URL, async (route) => {
     await page.evaluate((token) => {
@@ -182,6 +162,6 @@ test("the token another tab has just refreshed is used", async ({ page }) => {
 
   await page.goto("/");
 
-  await expect(playlists(page)).toBeVisible();
-  expect(await storedToken(page)).toBe(NEW_TOKEN);
+  await expect(app.links).toHaveCount(2);
+  expect(await stored(page, "access_token")).toBe(NEW_TOKEN);
 });

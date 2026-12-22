@@ -22,7 +22,6 @@ export interface PlaylistResponse {
   /** HTML: special characters are escaped. */
   description: string | null;
   collaborative: boolean;
-  snapshot_id?: string;
   external_urls: { spotify?: string };
   images: Image[] | null;
   owner: UserResponse;
@@ -32,8 +31,6 @@ export interface PlaylistResponse {
 
 export interface TrackResponse {
   type: "track";
-  /** Null for local files. */
-  id?: string | null;
   uri: string;
   name: string;
   duration_ms: number;
