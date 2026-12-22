@@ -25,7 +25,8 @@ const applyTheme = (theme: string | null) => {
 
 const setTheme = (theme: Theme) => {
   try {
-    localStorage.setItem(STORAGE_KEY, theme);
+    if (theme === "system") localStorage.removeItem(STORAGE_KEY);
+    else localStorage.setItem(STORAGE_KEY, theme);
   } catch {
     // Storage can be blocked: the theme still applies until the page is reloaded.
   }

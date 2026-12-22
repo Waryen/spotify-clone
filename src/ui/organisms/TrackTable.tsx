@@ -233,8 +233,8 @@ export const TrackTable = <T extends TrackRow>({
   /** The track that has the focus, in one of its cells. It must take it back when `isLost`. */
   const [focused, setFocused] = useState<{ track: T; cell: number; isLost?: boolean }>();
   const [dragged, setDragged] = useState<T>();
-  /** The index the dragged track would be dropped before. */
-  const [dropIndex, setDropIndex] = useState<number>();
+  /** The row the dragged track would be dropped next to. */
+  const [dropTarget, setDropTarget] = useState<{ index: number; edge: "before" | "after" }>();
   /** Read by screen readers once a track has moved. */
   const [announcement, setAnnouncement] = useState("");
   const canMove = onMove !== undefined && !isMoveDisabled;
@@ -306,19 +306,21 @@ export const TrackTable = <T extends TrackRow>({
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
     const { top, height } = row.getBoundingClientRect();
-    setDropIndex(indexOf(row) + (event.clientY < top + height / 2 ? 0 : 1));
+    const edge = event.clientY < top + height / 2 ? "before" : "after";
+    setDropTarget({ index: indexOf(row), edge });
   };
   const endDrag = () => {
     setDragged(undefined);
-    setDropIndex(undefined);
+    setDropTarget(undefined);
   };
   const drop = (event: DragEvent) => {
     endDrag();
     // The list may have changed during the drag.
     const from = dragged ? tracks.indexOf(dragged) : -1;
-    if (from === -1 || dropIndex === undefined) return;
+    if (from === -1 || !dropTarget) return;
     event.preventDefault();
-    if (canMove) move(from, dropIndex > from ? dropIndex - 1 : dropIndex);
+    const before = dropTarget.index + (dropTarget.edge === "after" ? 1 : 0);
+    if (canMove) move(from, before > from ? before - 1 : before);
   };
 
   // The focused and the dragged rows stay in the DOM, or the focus and the drag would be lost.
@@ -329,20 +331,17 @@ export const TrackTable = <T extends TrackRow>({
     .sort((a, b) => a - b);
   const rows = indexes.flatMap((index, i) => {
     const missing = index - (indexes[i - 1] ?? -1) - 1;
-    const isLast = index === tracks.length - 1;
-    const dropEdge =
-      dropIndex === index ? "before" : isLast && dropIndex === index + 1 ? "after" : undefined;
     return [
       missing > 0 && <Gap key={`gap-${i}`} height={missing * rowHeight} />,
       <Row
         key={keyOf(tracks[index])}
         track={tracks[index]}
         index={index}
-        isLast={isLast}
+        isLast={index === tracks.length - 1}
         action={action}
         onMove={onMove && move}
         canMove={canMove}
-        dropEdge={dropEdge}
+        dropEdge={dropTarget?.index === index ? dropTarget.edge : undefined}
       />
     ];
   });
@@ -429,7 +428,7 @@ export const TrackTable = <T extends TrackRow>({
             onDragStart={startDrag}
             onDragOver={dragOver}
             onDragLeave={({ currentTarget, relatedTarget }) => {
-              if (!currentTarget.contains(relatedTarget as Node | null)) setDropIndex(undefined);
+              if (!currentTarget.contains(relatedTarget as Node | null)) setDropTarget(undefined);
             }}
             onDrop={drop}
             onDragEnd={endDrag}

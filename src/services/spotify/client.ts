@@ -1,6 +1,6 @@
 import axios, { type AxiosRequestConfig } from "axios";
 
-import { toSpotifyError } from "./errors";
+import { SpotifyError, toSpotifyError } from "./errors";
 
 /** The session of the logged-in user, which the authentication feature owns. */
 interface Session {
@@ -51,6 +51,7 @@ export const request = async <T>(config: AxiosRequestConfig): Promise<T> => {
   if (response) return response.data;
 
   session.end();
-  // The browser is leaving for the login page: nobody waits for an answer any more.
+  // The browser is leaving for the login page. Only a change that is lost is worth an error.
+  if (config.method) throw new SpotifyError("Your session has expired", 401);
   return new Promise(() => {});
 };

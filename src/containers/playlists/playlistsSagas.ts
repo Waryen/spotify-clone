@@ -41,7 +41,7 @@ const libraryLoad: PageLoad<Playlist> = {
 };
 
 /** Waits for as long as the condition holds. */
-function* waitWhile(condition: (state: PlaylistsState) => boolean): SagaIterator<void> {
+function* waitWhile(condition: (state: PlaylistsState) => boolean | undefined): SagaIterator<void> {
   while (yield select((state: RootState) => condition(state.playlists))) yield take("*");
 }
 
@@ -71,21 +71,31 @@ function* openPlaylistSaga({
   yield takeLeading(retryTracks.type, loadPage<Track | null>, load);
 }
 
-/**
- * Additions, like removals and creations, are sent together. Any other change waits for the earlier
- * ones in its playlist: it depends on them, or Spotify must keep the last one. A removal also waits
- * for the page on its way, which Spotify may serve before or after it.
- */
+/** A change that can only be sent once Spotify has answered the earlier one. */
+const dependsOn = (change: PendingChange, earlier: PendingChange) => {
+  if (change.playlistId !== earlier.playlistId) return false;
+  switch (change.type) {
+    case "create":
+      return false;
+    case "edit":
+      // Spotify must keep the last one.
+      return earlier.type === "edit";
+    case "remove":
+      // Spotify could remove the track before it adds it.
+      if (earlier.type === "add") return earlier.track.uri === change.track.uri;
+  }
+  // Its positions, and the version it leaves the playlist in, count on the changes before it.
+  return earlier.type === "move";
+};
+
 const mustWait = ({ pending, open }: PlaylistsState, change: PendingChange) => {
-  const { type, playlistId } = change;
   const index = pending.findIndex(({ key }) => key === change.key);
-  const isOrdered = type === "edit" || type === "move";
+  // Spotify may serve the page on its way before or after a removal, which moves its offsets.
+  const isPageMoving =
+    change.type === "remove" && open.playlistId === change.playlistId && open.isFetching;
   return (
-    pending.some(
-      (earlier, i) =>
-        i < index && earlier.playlistId === playlistId && (isOrdered || earlier.type !== type)
-    ) ||
-    (type === "remove" && open.playlistId === playlistId && Boolean(open.isFetching))
+    isPageMoving ||
+    pending.slice(0, Math.max(index, 0)).some((earlier) => dependsOn(change, earlier))
   );
 };
 
