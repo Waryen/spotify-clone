@@ -1,10 +1,10 @@
 import { Slot } from "radix-ui";
-import { ReactElement, useId } from "react";
+import { type ReactElement, useId } from "react";
 
-export type FieldProps = {
+type FieldProps = {
   label: string;
   /** Why the value is not accepted. */
-  error?: string;
+  error?: string | false;
   /** The `Input` or `Textarea`, which gets its label and its error from here. */
   children: ReactElement;
 };

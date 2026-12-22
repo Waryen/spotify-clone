@@ -1,9 +1,8 @@
 import { useCallback, useEffect } from "react";
 
-import { useAppDispatch, useAppSelector } from "@/store/toolkit";
+import { emptyList, hasMorePages, useAppDispatch, useAppSelector } from "@/store/toolkit";
 
-import { selectSearchResults } from "./selectors";
-import { closeSearch, loadMoreResults, searchForTracks } from "./slice";
+import { loadMoreResults, searchChanged } from "./slice";
 
 /**
  * The tracks that match a query. The first page loads at once, and `loadMore` loads the next one,
@@ -11,13 +10,14 @@ import { closeSearch, loadMoreResults, searchForTracks } from "./slice";
  */
 export const useSearch = (query: string) => {
   const dispatch = useAppDispatch();
-  const results = useAppSelector((state) => selectSearchResults(state, query));
+  // The state may still hold the results of the previous query.
+  const list = useAppSelector(({ search }) => (search.query === query ? search : emptyList));
   const loadMore = useCallback(() => void dispatch(loadMoreResults()), [dispatch]);
 
   useEffect(() => {
-    dispatch(searchForTracks(query));
-    return () => void dispatch(closeSearch());
+    dispatch(searchChanged(query));
+    return () => void dispatch(searchChanged(undefined));
   }, [dispatch, query]);
 
-  return { ...results, loadMore };
+  return { tracks: list.items, status: list.status, hasMore: hasMorePages(list), loadMore };
 };

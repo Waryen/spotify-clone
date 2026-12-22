@@ -1,32 +1,34 @@
-import { configureStore } from "@reduxjs/toolkit";
-import { createBrowserHistory, type RouterHistory } from "@tanstack/react-router";
+import { combineReducers, configureStore } from "@reduxjs/toolkit";
+import type { RouterHistory } from "@tanstack/react-router";
 import createSagaMiddleware from "redux-saga";
+import { all } from "redux-saga/effects";
 
-import { connectAuth } from "@/containers/auth";
+import { authReducer, authSaga, connectAuth } from "@/containers/auth";
+import { playlistsReducer, playlistsSaga } from "@/containers/playlists";
+import { searchReducer, searchSaga } from "@/containers/search";
 
-import reducers from "./reducers";
-import rootSaga from "./sagas";
+const reducer = combineReducers({
+  authentication: authReducer,
+  playlists: playlistsReducer,
+  search: searchReducer
+});
 
-export type RootState = ReturnType<typeof reducers>;
+export type RootState = ReturnType<typeof reducer>;
 
-/** In the app, `history` must be the one of the router. */
-export function setupStore(
-  preloadedState?: Partial<RootState>,
-  history: RouterHistory = createBrowserHistory()
-) {
+/** `history` must be the one of the router. */
+export const createAppStore = (history: RouterHistory) => {
   const sagaMiddleware = createSagaMiddleware();
-
   const store = configureStore({
-    reducer: reducers,
-    preloadedState,
-    middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat([sagaMiddleware])
+    reducer,
+    middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(sagaMiddleware)
   });
 
   connectAuth(store, sagaMiddleware);
-  sagaMiddleware.run(rootSaga, history);
+  sagaMiddleware.run(function* () {
+    yield all([authSaga(history), playlistsSaga(history), searchSaga()]);
+  });
 
   return store;
-}
+};
 
-export type AppStore = ReturnType<typeof setupStore>;
-export type AppDispatch = AppStore["dispatch"];
+export type AppDispatch = ReturnType<typeof createAppStore>["dispatch"];

@@ -1,10 +1,8 @@
-import { Children, ReactNode } from "react";
+import { Children, type ReactNode } from "react";
 
 import { Skeleton } from "../atoms/Skeleton";
 
-const SKELETONS = 6;
-
-export type MediaNavProps = {
+type MediaNavProps = {
   label: string;
   /** The `MediaLink`s. */
   children: ReactNode;
@@ -21,16 +19,10 @@ export const MediaNav = ({ label, children }: MediaNavProps) => (
   </nav>
 );
 
-export type MediaNavSkeletonProps = {
-  /** Read by screen readers. Without it, something else tells them about the loading. */
-  label?: string;
-};
-
 /** Takes the place of a `MediaNav` while its links are loading. */
-export const MediaNavSkeleton = ({ label }: MediaNavSkeletonProps) => (
-  <div role={label && "status"} className="flex flex-col gap-1">
-    {label && <span className="sr-only">{label}</span>}
-    {Array.from({ length: SKELETONS }, (_, index) => (
+export const MediaNavSkeleton = () => (
+  <div className="flex flex-col gap-1">
+    {Array.from({ length: 6 }, (_, index) => (
       <div key={index} className="flex items-center gap-3 p-2">
         <Skeleton className="size-12 shrink-0 rounded-sm" />
         <div className="flex flex-1 flex-col gap-2">

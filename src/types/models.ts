@@ -2,13 +2,15 @@
 
 export interface User {
   id: string;
-  name: string;
 }
 
-export interface Playlist {
-  id: string;
+export interface PlaylistDetails {
   name: string;
   description: string;
+}
+
+export interface Playlist extends PlaylistDetails {
+  id: string;
   imageUrl?: string;
   /** The page of the playlist on Spotify. */
   url?: string;
@@ -20,14 +22,10 @@ export interface Playlist {
 }
 
 export interface Track {
-  /** The Spotify ID, or the URI for a local file, which has no ID. */
-  id: string;
   uri: string;
   name: string;
   artists: string[];
   album: string;
   imageUrl?: string;
-  /** The page of the track on Spotify. Local files have none. */
-  url?: string;
   durationMs: number;
 }

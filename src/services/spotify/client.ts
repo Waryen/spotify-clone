@@ -1,70 +1,57 @@
-import axios, { AxiosRequestConfig } from "axios";
+import axios, { type AxiosRequestConfig } from "axios";
 
-import { SessionExpiredError, SpotifyError, toSpotifyError } from "./errors";
+import { SpotifyError, toSpotifyError } from "./errors";
 
 /** The session of the logged-in user, which the authentication feature owns. */
-export interface Session {
+interface Session {
   getAccessToken: () => string | undefined;
   /** Resolves to the new token, or to undefined if the user has to log in again. */
   renewAccessToken: () => Promise<string | undefined>;
-  /** Called when Spotify no longer accepts the session. */
+  /** Called when Spotify no longer accepts the session, to log the user in again. */
   end: () => void;
 }
 
-export const client = axios.create({ baseURL: "https://api.spotify.com/v1" });
-
-let session: Session | undefined;
+let session: Session;
 let renewal: Promise<string | undefined> | undefined;
 
+/** Must be called before any request. */
 export const connectSession = (newSession: Session) => {
   session = newSession;
-  renewal = undefined;
 };
 
-async function send<T>(config: AxiosRequestConfig, token: string | undefined): Promise<T> {
-  try {
-    const headers = token ? { Authorization: `Bearer ${token}` } : {};
-    const { data } = await client.request<T>({ ...config, headers });
-    return data;
-  } catch (error) {
-    throw toSpotifyError(error);
-  }
-}
+const client = axios.create({ baseURL: "https://api.spotify.com/v1" });
 
-const isUnauthorized = (error: unknown) => error instanceof SpotifyError && error.status === 401;
+/** Returns undefined if Spotify rejects the token. */
+const send = async <T>(config: AxiosRequestConfig, token: string | undefined) => {
+  try {
+    return await client.request<T>({ ...config, headers: { Authorization: `Bearer ${token}` } });
+  } catch (cause) {
+    const error = toSpotifyError(cause);
+    if (error.status === 401) return undefined;
+    throw error;
+  }
+};
 
 /** Concurrent requests share one renewal, including those rejected after it has ended. */
-function renewToken({ getAccessToken, renewAccessToken }: Session, rejected: string | undefined) {
-  const current = getAccessToken();
+const renewToken = (rejected: string | undefined) => {
+  const current = session.getAccessToken();
   if (current && current !== rejected) return current;
-
-  renewal ??= renewAccessToken().finally(() => {
-    renewal = undefined;
-  });
+  renewal ??= session.renewAccessToken().finally(() => (renewal = undefined));
   return renewal;
-}
+};
 
 /** Calls the Spotify API. A rejected token is renewed once and the request retried. */
-export async function request<T>(config: AxiosRequestConfig): Promise<T> {
-  if (!session) throw new Error("connectSession must be called before any request");
-  const currentSession = session;
-  const token = currentSession.getAccessToken();
-
-  try {
-    return await send<T>(config, token);
-  } catch (error) {
-    if (!isUnauthorized(error)) throw error;
+export const request = async <T>(config: AxiosRequestConfig): Promise<T> => {
+  const token = session.getAccessToken();
+  let response = await send<T>(config, token);
+  if (!response) {
+    const newToken = await renewToken(token);
+    response = newToken ? await send<T>(config, newToken) : undefined;
   }
+  if (response) return response.data;
 
-  const newToken = await renewToken(currentSession, token);
-  if (newToken) {
-    try {
-      return await send<T>(config, newToken);
-    } catch (error) {
-      if (!isUnauthorized(error)) throw error;
-    }
-  }
-
-  currentSession.end();
-  throw new SessionExpiredError();
-}
+  session.end();
+  // The browser is leaving for the login page. Only a change that is lost is worth an error.
+  if (config.method) throw new SpotifyError("Your session has expired", 401);
+  return new Promise(() => {});
+};

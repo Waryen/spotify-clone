@@ -1,6 +1,3 @@
-export { default as AuthProvider } from "./AuthProvider";
-export { default as authSaga } from "./authSagas";
-export { connectAuth } from "./connectAuth";
-export { selectUser } from "./selectors";
+export { authSaga, connectAuth } from "./authSagas";
+export { useSession, useUser } from "./hooks";
 export { default as authReducer } from "./slice";
-export { useUser } from "./useUser";

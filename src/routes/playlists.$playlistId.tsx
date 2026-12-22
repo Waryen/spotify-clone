@@ -1,25 +1,22 @@
 import { createFileRoute, Link, stripSearchParams, useNavigate } from "@tanstack/react-router";
-import { useCallback, useMemo } from "react";
+import { Pencil } from "lucide-react";
+import { useMemo } from "react";
 import { z } from "zod";
 
 import { useUser } from "@/containers/auth";
 import {
   nextTrackSorting,
-  SORT_ORDERS,
   sortTracks,
   TRACK_SORTS,
   type TrackSort,
-  useDetailsEditing,
   usePlaylist,
-  usePlaylistTracks,
-  useTrackMoves,
-  useTrackRemovals
+  usePlaylistTracks
 } from "@/containers/playlists";
 import type { Playlist, Track } from "@/types/models";
-import { RequestStatus } from "@/types/requests";
 import {
   Button,
-  InfiniteScroll,
+  InfiniteList,
+  Loading,
   MediaHeader,
   MediaHeaderSkeleton,
   Message,
@@ -29,7 +26,7 @@ import {
   TrackTableSkeleton
 } from "@/ui";
 
-import { EditPlaylistDetails } from "./-EditPlaylistDetails";
+import { PlaylistDetailsDialog } from "./-PlaylistDetailsDialog";
 import { withTrackCount } from "./-withTrackCount";
 
 const DEFAULT_ORDER = "asc";
@@ -37,43 +34,40 @@ const DEFAULT_ORDER = "asc";
 /** Without `sort`, the tracks keep the order of the playlist. */
 const searchSchema = z.object({
   sort: z.enum(TRACK_SORTS).optional().catch(undefined),
-  order: z.enum(SORT_ORDERS).default(DEFAULT_ORDER).catch(DEFAULT_ORDER)
+  order: z.enum(["asc", "desc"]).default(DEFAULT_ORDER).catch(DEFAULT_ORDER)
 });
 
-const PlaylistTracks = ({ playlist }: { playlist: Playlist }) => {
-  const { tracks, status, hasMore, isComplete, isDenied, loadMore } = usePlaylistTracks(
-    playlist.id
-  );
-  const user = useUser();
-  const { canRemove, remove } = useTrackRemovals(playlist, user?.id);
-  const { canMove, isBusy, move } = useTrackMoves(playlist, user?.id);
+type PlaylistTracksProps = { playlist: Playlist; canEdit: boolean };
+
+const PlaylistTracks = ({ playlist, canEdit }: PlaylistTracksProps) => {
+  const open = usePlaylistTracks(playlist.id);
+  const { tracks, status, isDenied, isChanging, remove, move, retry } = open;
   const { sort, order } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
 
+  const isComplete = status === "success";
   // Only once every track is in: sorting those loaded so far would move the rows at each page.
   const appliedSort = isComplete ? sort : undefined;
   const sortedTracks = useMemo(
     () => sortTracks(tracks, { sort: appliedSort, order }),
     [tracks, appliedSort, order]
   );
-  const onSort = useCallback(
-    (column: TrackSort) =>
-      void navigate({
-        // From the URL as it is now: two clicks can come before the page renders again.
-        search: (previous) => {
-          const next = nextTrackSorting(previous, column);
-          return { ...previous, sort: next.sort, order: next.order };
-        },
-        // Each sort is not a page to go back to.
-        replace: true
+  const onSort = (column: TrackSort) =>
+    void navigate({
+      // From the URL as it is now: two clicks can come before the page renders again.
+      search: (previous) => ({
+        ...previous,
+        sort: undefined,
+        ...nextTrackSorting(previous, column)
       }),
-    [navigate]
-  );
+      // Each sort is not a page to go back to.
+      replace: true
+    });
 
   // No confirmation: the track goes back if Spotify rejects the removal.
   const action = useMemo(
     () =>
-      canRemove
+      canEdit
         ? {
             label: "Remove",
             render: (track: Track) => (
@@ -88,7 +82,7 @@ const PlaylistTracks = ({ playlist }: { playlist: Playlist }) => {
             )
           }
         : undefined,
-    [canRemove, remove]
+    [canEdit, remove]
   );
 
   if (isDenied) {
@@ -108,85 +102,65 @@ const PlaylistTracks = ({ playlist }: { playlist: Playlist }) => {
       </Notice>
     );
   }
-  if (tracks.length === 0 && status === RequestStatus.ERROR) {
-    return (
-      <Notice
-        action={
-          <Button variant="secondary" size="sm" onClick={loadMore}>
-            Try again
-          </Button>
-        }
-      >
-        The tracks could not be loaded.
-      </Notice>
-    );
-  }
-  // With more pages, the tracks of the next one are on their way.
-  if (tracks.length === 0 && (status !== RequestStatus.SUCCESS || hasMore)) {
-    return <TrackTableSkeleton label="Loading the tracks" />;
-  }
-  if (tracks.length === 0) {
-    return (
-      <Notice>There are no tracks in this playlist yet. Search for tracks to add some.</Notice>
-    );
-  }
   return (
-    <InfiniteScroll
-      hasMore={hasMore}
-      isLoading={status === RequestStatus.PENDING}
-      hasFailed={status === RequestStatus.ERROR}
-      loadingLabel="Loading more tracks"
-      errorMessage="More tracks could not be loaded."
+    <InfiniteList
+      owner="the"
+      items="tracks"
+      isEmpty={tracks.length === 0}
+      empty={
+        <Notice>There are no tracks in this playlist yet. Search for tracks to add some.</Notice>
+      }
+      status={status}
+      hasMore={!isComplete}
       skeleton={<TrackTableSkeleton />}
-      onLoadMore={loadMore}
+      onLoadMore={retry}
     >
       <TrackTable
         label={`Tracks of ${playlist.name}`}
         tracks={sortedTracks}
         action={action}
-        sorting={{
-          column: sort,
-          order,
-          pending: !isComplete,
-          onSort
-        }}
+        sorting={{ column: sort, order, pending: !isComplete, onSort }}
         // Only in the playlist's own order, among the tracks loaded so far.
-        reordering={canMove && !sort ? { onMove: move, disabled: isBusy } : undefined}
+        onMove={canEdit && !sort ? move : undefined}
+        isMoveDisabled={isChanging}
       />
-    </InfiniteScroll>
-  );
-};
-
-const PlaylistHeader = ({ playlist }: { playlist: Playlist }) => {
-  const user = useUser();
-  const { canEdit, edit } = useDetailsEditing(playlist, user?.id);
-  const { name, description, ownerName, trackCount, imageUrl } = playlist;
-
-  return (
-    <MediaHeader
-      kind="Playlist"
-      title={name}
-      description={description}
-      details={withTrackCount(ownerName, trackCount)}
-      imageUrl={imageUrl}
-      actions={canEdit && <EditPlaylistDetails details={{ name, description }} onEdit={edit} />}
-    />
+    </InfiniteList>
   );
 };
 
 const PlaylistPage = () => {
   const { playlistId } = Route.useParams();
-  const { playlist, status, retry } = usePlaylist(playlistId);
+  const library = usePlaylist(playlistId, useUser()?.id);
+  const { playlist, status, retry, canEditTracks, canEditDetails, editDetails } = library;
 
   if (playlist) {
+    const { name, description, ownerName, trackCount, imageUrl } = playlist;
     return (
       <Stack>
-        <PlaylistHeader playlist={playlist} />
-        <PlaylistTracks playlist={playlist} />
+        <MediaHeader
+          kind="Playlist"
+          title={name}
+          description={description}
+          details={withTrackCount(ownerName, trackCount)}
+          imageUrl={imageUrl}
+          actions={
+            canEditDetails && (
+              <PlaylistDetailsDialog
+                title="Edit details"
+                icon={Pencil}
+                label="Edit details"
+                submitLabel="Save"
+                initial={{ name, description }}
+                onSubmit={editDetails}
+              />
+            )
+          }
+        />
+        <PlaylistTracks playlist={playlist} canEdit={canEditTracks} />
       </Stack>
     );
   }
-  if (status === RequestStatus.ERROR) {
+  if (status === "error") {
     return (
       <Message
         title="Something went wrong"
@@ -195,11 +169,15 @@ const PlaylistPage = () => {
       />
     );
   }
-  if (status !== RequestStatus.SUCCESS) {
+  if (status !== "success") {
     return (
       <Stack>
-        <MediaHeaderSkeleton label="Loading the playlist" />
-        <TrackTableSkeleton label="Loading the tracks" />
+        <Loading label="Loading the playlist">
+          <MediaHeaderSkeleton />
+        </Loading>
+        <Loading label="Loading the tracks">
+          <TrackTableSkeleton />
+        </Loading>
       </Stack>
     );
   }

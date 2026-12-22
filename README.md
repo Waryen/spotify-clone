@@ -111,6 +111,7 @@ with `npx playwright install chromium`. To use a Chromium that is already instal
 `E2E_CHROMIUM_PATH` to its executable.
 
 They need no Spotify account: the fixtures in `e2e/fixtures.ts` start each page with a stored token
-and answer the Spotify API with the handlers in `src/testing`. A test overrides them with
-`page.route`, or with the helpers for an expired token or a failed request. A test that leaves a
-call to Spotify unmocked fails.
+and answer the Spotify API with the handlers in `src/testing`, which keep what the app changes. A test
+sets what `spotify` holds, and makes some calls wait or fail with `spotify.intercept` or `page.route`.
+A test that leaves a call to Spotify unmocked fails. The tests with `@themes` in their title run in
+the light and dark themes.

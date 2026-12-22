@@ -15,7 +15,11 @@ export default defineConfig({
     // Optional: use an already installed Chromium instead of `npx playwright install`.
     launchOptions: { executablePath: process.env.E2E_CHROMIUM_PATH || undefined }
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // The main flows, with `@themes` in their title, also run in the dark theme.
+  projects: [
+    { name: "light", use: devices["Desktop Chrome"] },
+    { name: "dark", use: { ...devices["Desktop Chrome"], colorScheme: "dark" }, grep: /@themes/ }
+  ],
   webServer: {
     command: "npm run dev",
     url: baseURL,

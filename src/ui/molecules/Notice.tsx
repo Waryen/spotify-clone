@@ -1,6 +1,7 @@
-import { ComponentProps, ReactNode } from "react";
+import type { ReactNode } from "react";
 
-export type NoticeProps = Pick<ComponentProps<"div">, "role"> & {
+type NoticeProps = {
+  role?: "alert";
   children: ReactNode;
   /** What the user can do about it. */
   action?: ReactNode;

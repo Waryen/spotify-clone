@@ -1,85 +1,72 @@
 import type {
-  Page,
   PlaylistItemResponse,
   PlaylistResponse,
-  TokenResponse,
-  TrackResponse,
-  UserResponse
+  TrackResponse
 } from "@/services/spotify/responses";
 
 /**
- * What Spotify answers in the end-to-end tests. Each factory returns a valid
- * response, and a test overrides only the fields it is about.
+ * What Spotify answers in the end-to-end tests. Each factory returns a valid response, and a test
+ * overrides only the fields it is about.
  */
 
 // Inlined, so that showing a cover does not need the network.
-const IMAGE_URL = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E";
+const images = [{ url: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" }];
 
-export const createUser = (overrides: Partial<UserResponse> = {}): UserResponse => ({
-  id: "user-1",
-  display_name: "Ada",
-  ...overrides
-});
+export const USER = { id: "user-1", display_name: "Ada" };
+export const STRANGER = { id: "user-2", display_name: "Grace" };
 
-export const createPlaylistResponse = (
+/** Without its track count, which depends on what it holds. */
+export const createPlaylist = (
+  id: string,
+  name: string,
   overrides: Partial<PlaylistResponse> = {}
-): PlaylistResponse => {
-  const id = overrides.id ?? "p1";
-  return {
-    id,
-    name: `Playlist ${id}`,
-    description: `Description of ${id}`,
-    collaborative: false,
-    snapshot_id: "snapshot-1",
-    external_urls: { spotify: `https://open.spotify.com/playlist/${id}` },
-    images: [{ url: IMAGE_URL }],
-    owner: createUser(),
-    items: { total: 0 },
-    ...overrides
-  };
-};
-
-export const createTrack = (overrides: Partial<TrackResponse> = {}): TrackResponse => {
-  const id = overrides.id ?? "t1";
-  return {
-    type: "track",
-    id,
-    uri: `spotify:track:${id}`,
-    name: `Track ${id}`,
-    duration_ms: 180_000,
-    external_urls: { spotify: `https://open.spotify.com/track/${id}` },
-    artists: [{ name: "Ada" }, { name: "Grace" }],
-    album: { name: "Album", images: [{ url: IMAGE_URL }] },
-    ...overrides
-  };
-};
-
-export const createPlaylistItem = (
-  item: PlaylistItemResponse["item"] = createTrack()
-): PlaylistItemResponse => ({ item });
-
-/** The last page of a list, unless `next` is given. */
-export const createPage = <T>(items: T[], next: string | null = null): Page<T> => ({ items, next });
-
-export const createToken = (overrides: Partial<TokenResponse> = {}): TokenResponse => ({
-  access_token: "new-access-token",
-  refresh_token: "new-refresh-token",
-  expires_in: 3600,
+): PlaylistResponse => ({
+  id,
+  name,
+  description: `Description of ${name}`,
+  collaborative: false,
+  external_urls: { spotify: `https://open.spotify.com/playlist/${id}` },
+  images,
+  owner: USER,
   ...overrides
 });
+
+export const createTrack = (
+  name: string,
+  overrides: Partial<TrackResponse> = {}
+): TrackResponse => ({
+  type: "track",
+  uri: `spotify:track:${name}`,
+  name,
+  duration_ms: 180_000,
+  artists: [{ name: "Ada" }, { name: "Grace" }],
+  album: { name: "Album", images },
+  ...overrides
+});
+
+/** From "Track `count`" to "Track 1". */
+export const createTracks = (count: number) =>
+  Array.from({ length: count }, (_, i) => createTrack(`Track ${count - i}`));
 
 /** The body of an error of the API. The accounts service has its own format. */
 export const createError = (status: number, message: string) => ({ error: { status, message } });
 
-export const USER = createUser();
-
-export const TRACKS = [
-  createTrack({ id: "t1", name: "First track" }),
-  createTrack({ id: "t2", name: "Second track", artists: [{ name: "Grace" }] }),
-  createTrack({ id: "t3", name: "Third track", album: { name: "Another album", images: [] } })
+const TRACKS = [
+  createTrack("First track"),
+  createTrack("Second track", { artists: [{ name: "Grace" }] }),
+  createTrack("Third track", { album: { name: "Another album", images: [] } })
 ];
 
-export const PLAYLISTS = [
-  createPlaylistResponse({ id: "p1", name: "Mix", items: { total: TRACKS.length } }),
-  createPlaylistResponse({ id: "p2", name: "Focus", items: { total: TRACKS.length } })
-];
+/** What Spotify holds. A test sets the parts it is about, and the calls of the app change it. */
+export const createSpotify = () => ({
+  /** The only access token it accepts. By default, it accepts them all. */
+  accessToken: undefined as string | undefined,
+  /** The library of the user. The track counts follow from `items`, unless they are given. */
+  playlists: [createPlaylist("p1", "Mix"), createPlaylist("p2", "Focus")],
+  /** What each playlist holds. */
+  items: { p1: [...TRACKS], p2: [...TRACKS] } as Record<string, PlaylistItemResponse["item"][]>,
+  /** What every search finds. */
+  results: [...TRACKS]
+});
+
+export type Spotify = ReturnType<typeof createSpotify>;

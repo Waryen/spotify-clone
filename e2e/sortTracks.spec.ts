@@ -1,191 +1,168 @@
-import { type Page } from "@playwright/test";
+import { createTrack, createTracks } from "../src/testing/fixtures";
+import { type App, expect, test } from "./fixtures";
 
-import { createError, createPlaylistItem, createTrack } from "../src/testing/fixtures";
-import { expect, servePages, test } from "./fixtures";
-
-const ITEMS_URL = /^https:\/\/api\.spotify\.com\/v1\/playlists\/p1\/items\?/;
-
-const main = (page: Page) => page.getByRole("main");
-const header = (page: Page, name: string) => main(page).getByRole("columnheader", { name });
-const sortBy = (page: Page, name: string) => main(page).getByRole("button", { name });
-/** The titles of the first rows, which are in the page. */
-const firstTitles = (page: Page, count: number) =>
-  main(page)
-    .getByRole("rowheader")
-    .evaluateAll((cells, count) => cells.slice(0, count).map((cell) => cell.textContent), count);
-/** What the page says above the table about the sort, which screen readers are told as it changes. */
-const sortStatus = (page: Page) => main(page).locator("[aria-live=polite]").first();
+const ITEMS = "GET /playlists/p1/items";
 const WAITING_HINT = "A sort will apply once all tracks have loaded";
 const WAITING_FOR_TITLE = "Sorted by title once all tracks have loaded";
 const WAITING_FOR_TITLE_DESC = "Sorted by title in descending order once all tracks have loaded";
-const COLUMNS = ["Title", "Artist", "Album", "Duration"];
 
-/** From "Track 101" to "Track 1": more than a page. */
-const items = (count: number) =>
-  Array.from({ length: count }, (_, i) =>
-    createPlaylistItem(createTrack({ id: `t${i}`, name: `Track ${count - i}` }))
-  );
+/** Checks the first tracks. The next ones may not be in the page. */
+const expectFirst = ({ titles }: App, ...names: string[]) =>
+  expect.poll(async () => (await titles.allTextContents()).slice(0, names.length)).toEqual(names);
+const expectSorted = ({ main }: App, column: string, order: "ascending" | "descending") =>
+  expect(main.getByRole("columnheader", { name: column })).toHaveAttribute("aria-sort", order);
+const expectUnsorted = ({ main }: App) => expect(main.locator("[aria-sort]")).toHaveCount(0);
+/** Checks what the page says of the sort, which screen readers are told as it changes. */
+const expectStatus = ({ main }: App, status: string) =>
+  expect(main.locator("[aria-live=polite]").first()).toHaveText(status);
 
-for (const colorScheme of ["light", "dark"] as const) {
-  test(`the tracks are sorted with the keyboard, as the URL keeps, in the ${colorScheme} theme`, async ({
-    page
-  }) => {
-    await page.emulateMedia({ colorScheme });
-    await servePages(page, ITEMS_URL, items(101));
-    await page.goto("/playlists/p1");
-    await expect(main(page).getByRole("table")).toBeVisible();
-    await expect(main(page).getByRole("status")).toHaveCount(0);
-    await expect(sortStatus(page)).toBeEmpty();
-    await expect.poll(() => firstTitles(page, 2)).toEqual(["Track 101", "Track 100"]);
+test("the tracks are sorted with the keyboard, as the URL keeps @themes", async ({
+  page,
+  spotify,
+  app
+}) => {
+  spotify.items.p1 = createTracks(101);
+  await page.goto("/playlists/p1");
+  await expectFirst(app, "Track 101", "Track 100");
+  await expectStatus(app, "");
 
-    await sortBy(page, "Title").focus();
-    await page.keyboard.press("Enter");
-    await expect(header(page, "Title")).toHaveAttribute("aria-sort", "ascending");
-    await expect(page).toHaveURL(/\/playlists\/p1\?sort=title$/);
-    await expect.poll(() => firstTitles(page, 2)).toEqual(["Track 1", "Track 2"]);
+  await app.button("Title").press("Enter");
+  await expectSorted(app, "Title", "ascending");
+  await expect(page).toHaveURL("/playlists/p1?sort=title");
+  await expectFirst(app, "Track 1", "Track 2");
 
-    await page.keyboard.press("Space");
-    await expect(header(page, "Title")).toHaveAttribute("aria-sort", "descending");
-    await expect(page).toHaveURL(/\/playlists\/p1\?sort=title&order=desc$/);
-    // The header shows the order, in either theme.
-    await expect(sortBy(page, "Title").locator("svg")).toBeVisible();
-    await expect.poll(() => firstTitles(page, 2)).toEqual(["Track 101", "Track 100"]);
+  await page.keyboard.press("Space");
+  await expectSorted(app, "Title", "descending");
+  await expect(page).toHaveURL("/playlists/p1?sort=title&order=desc");
+  await expect(app.button("Title").locator("svg")).toBeVisible();
+  await expectFirst(app, "Track 101", "Track 100");
 
-    await page.reload();
-    await expect(header(page, "Title")).toHaveAttribute("aria-sort", "descending");
-    await expect.poll(() => firstTitles(page, 2)).toEqual(["Track 101", "Track 100"]);
+  await page.reload();
+  await expectSorted(app, "Title", "descending");
+  await expectFirst(app, "Track 101", "Track 100");
 
-    await expect(sortBy(page, "Title")).toBeEnabled();
-    await sortBy(page, "Title").focus();
-    await page.keyboard.press("Enter");
-    await expect(header(page, "Title")).not.toHaveAttribute("aria-sort");
-    await expect(page).toHaveURL(/\/playlists\/p1$/);
-    await expect.poll(() => firstTitles(page, 3)).toEqual(["Track 101", "Track 100", "Track 99"]);
-  });
-}
-
-for (const colorScheme of ["light", "dark"] as const) {
-  test(`a sort chosen while the tracks load waits for the last page, in the ${colorScheme} theme`, async ({
-    page
-  }) => {
-    await page.emulateMedia({ colorScheme });
-    const second = Promise.withResolvers<void>();
-    const last = Promise.withResolvers<void>();
-    await servePages(page, ITEMS_URL, items(201), (offset) =>
-      offset === 100 ? second.promise : offset === 200 ? last.promise : undefined
-    );
-    await page.goto("/playlists/p1");
-    await expect(main(page).getByRole("table")).toBeVisible();
-    await expect(main(page).getByRole("status")).toHaveText("Loading more tracks");
-    for (const name of COLUMNS) await expect(sortBy(page, name)).toBeEnabled();
-    await expect(sortStatus(page)).toHaveText(WAITING_HINT);
-    const playlistOrder = ["Track 201", "Track 200", "Track 199"];
-    await expect.poll(() => firstTitles(page, 3)).toEqual(playlistOrder);
-
-    // The header stays under the pointer: the same place is clicked again.
-    const box = (await sortBy(page, "Title").boundingBox())!;
-    const click = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    await click();
-    await expect(page).toHaveURL(/\/playlists\/p1\?sort=title$/);
-    await expect(sortStatus(page)).toHaveText(WAITING_FOR_TITLE);
-    await expect(sortStatus(page)).toBeInViewport();
-    await expect(sortBy(page, "Title")).toHaveAccessibleDescription(WAITING_FOR_TITLE);
-    await expect(sortBy(page, "Title").locator(".animate-spin")).toBeVisible();
-    await expect(sortBy(page, "Title").locator(".lucide-arrow-up")).toBeVisible();
-    await expect(main(page).locator(".animate-spin")).toHaveCount(1);
-    await expect(header(page, "Title")).not.toHaveAttribute("aria-sort");
-
-    await click();
-    await expect(page).toHaveURL(/\/playlists\/p1\?sort=title&order=desc$/);
-    await expect(sortStatus(page)).toHaveText(WAITING_FOR_TITLE_DESC);
-    await expect(sortBy(page, "Title").locator(".lucide-arrow-down")).toBeVisible();
-
-    await click();
-    await expect(page).toHaveURL(/\/playlists\/p1$/);
-    await expect(sortStatus(page)).toHaveText(WAITING_HINT);
-    await expect(main(page).locator(".animate-spin")).toHaveCount(0);
-
-    // With the keyboard too.
-    await sortBy(page, "Title").focus();
-    await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/playlists\/p1\?sort=title$/);
-    await page.keyboard.press("Space");
-    await expect(page).toHaveURL(/\/playlists\/p1\?sort=title&order=desc$/);
-    await sortBy(page, "Duration").press("Enter");
-    await expect(page).toHaveURL(/\/playlists\/p1\?sort=duration$/);
-    await sortBy(page, "Title").press("Enter");
-    await expect(page).toHaveURL(/\/playlists\/p1\?sort=title$/);
-
-    // A page that is not the last one adds its rows, and moves none.
-    second.resolve();
-    await expect(main(page).getByRole("table")).toHaveAttribute("aria-rowcount", "201");
-    expect(await firstTitles(page, 3)).toEqual(playlistOrder);
-    await expect(sortStatus(page)).toHaveText(WAITING_FOR_TITLE);
-    await expect(header(page, "Title")).not.toHaveAttribute("aria-sort");
-
-    last.resolve();
-    await expect(header(page, "Title")).toHaveAttribute("aria-sort", "ascending");
-    await expect.poll(() => firstTitles(page, 3)).toEqual(["Track 1", "Track 2", "Track 3"]);
-    await expect(sortStatus(page)).toHaveText("Sorted by title");
-    await expect(main(page).locator(".animate-spin")).toHaveCount(0);
-    await expect(sortBy(page, "Title")).toBeFocused();
-  });
-}
-
-test("a sort in the URL waits for the last page", async ({ page }) => {
-  const last = Promise.withResolvers<void>();
-  await servePages(page, ITEMS_URL, items(101), (offset) =>
-    offset === 100 ? last.promise : undefined
-  );
-  await page.goto("/playlists/p1?sort=title&order=desc");
-
-  await expect(sortStatus(page)).toHaveText(WAITING_FOR_TITLE_DESC);
-  await expect(sortBy(page, "Title").locator(".animate-spin")).toBeVisible();
-  await expect(header(page, "Title")).not.toHaveAttribute("aria-sort");
-  last.resolve();
-
-  await expect(header(page, "Title")).toHaveAttribute("aria-sort", "descending");
-  await expect(sortStatus(page)).toHaveText("Sorted by title in descending order");
+  await app.button("Title").press("Enter");
+  await expectUnsorted(app);
+  await expect(page).toHaveURL("/playlists/p1");
+  await expectFirst(app, "Track 101", "Track 100", "Track 99");
 });
 
-test("an invalid sort in the URL shows the playlist's own order", async ({ page }) => {
-  await page.goto("/playlists/p1?sort=rating&order=desc");
+test("the tracks are sorted by any column", async ({ page, spotify, app }) => {
+  const track = (title: string, artist: string, album: string, seconds: number) =>
+    createTrack(title, {
+      artists: [{ name: artist }],
+      album: { name: album, images: [] },
+      duration_ms: seconds * 1000
+    });
+  spotify.items.p1 = [track("B", "2", "Y", 90), track("C", "1", "Z", 100), track("A", "3", "X", 9)];
+  await page.goto("/playlists/p1");
 
-  await expect(main(page).getByRole("rowheader")).toHaveText([
-    "First track",
-    "Second track",
-    "Third track"
-  ]);
-  for (const name of COLUMNS) {
-    await expect(header(page, name)).not.toHaveAttribute("aria-sort");
+  for (const [column, ...order] of [
+    ["Artist", "C", "B", "A"],
+    ["Album", "A", "B", "C"],
+    ["Duration", "A", "B", "C"],
+    ["Title", "A", "B", "C"]
+  ]) {
+    await app.button(column).click();
+    await expectSorted(app, column, "ascending");
+    await expect(app.titles).toHaveText(order);
+    await app.button(column).click();
+    await expectSorted(app, column, "descending");
+    await expect(app.titles).toHaveText(order.reverse());
   }
 });
 
-test("a page that fails to load in the background can be loaded again, and the sort then applies", async ({
-  page
+test("a sort chosen while the tracks load waits for the last page @themes", async ({
+  page,
+  spotify,
+  app
 }) => {
-  const all = items(101);
-  let failed = false;
-  await servePages(page, ITEMS_URL, all);
-  await page.route(ITEMS_URL, (route) => {
-    if (failed || !route.request().url().includes("offset=100")) return route.fallback();
-    failed = true;
-    return route.fulfill({ status: 500, json: createError(500, "Mocked failure") });
-  });
+  spotify.items.p1 = createTracks(201);
+  const answerSecond = await spotify.intercept(`${ITEMS}?offset=100`, { held: true });
+  const answerLast = await spotify.intercept(`${ITEMS}?offset=200`, { held: true });
+  const spinner = app.main.locator(".animate-spin");
   await page.goto("/playlists/p1");
+  await expect(app.status.filter({ hasText: "Loading more tracks" })).toBeVisible();
+  await expectStatus(app, WAITING_HINT);
+  await expectFirst(app, "Track 201", "Track 200");
 
-  await expect(main(page)).toContainText("More tracks could not be loaded.");
-  // Chosen after the failure, or before it: the sort waits all the same.
-  await sortBy(page, "Title").click();
-  await expect(sortStatus(page)).toHaveText(WAITING_FOR_TITLE);
-  await expect(header(page, "Title")).not.toHaveAttribute("aria-sort");
-  expect(await firstTitles(page, 2)).toEqual(["Track 101", "Track 100"]);
-  await main(page).getByRole("button", { name: "Try again" }).press("Enter");
+  // The header stays under the pointer: the same place is clicked again.
+  const box = (await app.button("Title").boundingBox())!;
+  const click = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await click();
+  await expect(page).toHaveURL("/playlists/p1?sort=title");
+  await expectStatus(app, WAITING_FOR_TITLE);
+  await expect(app.main.getByText(WAITING_FOR_TITLE)).toBeInViewport();
+  await expect(app.button("Title")).toHaveAccessibleDescription(WAITING_FOR_TITLE);
+  await expect(app.button("Title").locator(".animate-spin")).toBeVisible();
+  await expect(app.button("Title").locator(".lucide-arrow-up")).toBeVisible();
+  await expect(spinner).toHaveCount(1);
+  await expectUnsorted(app);
 
-  await expect(header(page, "Title")).toHaveAttribute("aria-sort", "ascending");
-  await expect(main(page).getByRole("table")).toHaveAttribute("aria-rowcount", "102");
+  await click();
+  await expect(page).toHaveURL("/playlists/p1?sort=title&order=desc");
+  await expectStatus(app, WAITING_FOR_TITLE_DESC);
+  await expect(app.button("Title").locator(".lucide-arrow-down")).toBeVisible();
+
+  await click();
+  await expect(page).toHaveURL("/playlists/p1");
+  await expectStatus(app, WAITING_HINT);
+  await expect(spinner).toHaveCount(0);
+
+  // With the keyboard too.
+  await app.button("Title").press("Enter");
+  await expect(page).toHaveURL("/playlists/p1?sort=title");
+  await page.keyboard.press("Space");
+  await expect(page).toHaveURL("/playlists/p1?sort=title&order=desc");
+  for (const column of ["Artist", "Album", "Duration", "Title"]) {
+    await app.button(column).press("Enter");
+    await expect(page).toHaveURL(`/playlists/p1?sort=${column.toLowerCase()}`);
+  }
+
+  // A page that is not the last one adds its rows, and moves none.
+  answerSecond();
+  await expect(app.table).toHaveAttribute("aria-rowcount", "201");
+  await expectFirst(app, "Track 201", "Track 200");
+  await expectStatus(app, WAITING_FOR_TITLE);
+  await expectUnsorted(app);
+
+  answerLast();
+  await expectSorted(app, "Title", "ascending");
+  await expectFirst(app, "Track 1", "Track 2", "Track 3");
+  await expectStatus(app, "Sorted by title");
+  await expect(spinner).toHaveCount(0);
+  await expect(app.button("Title")).toBeFocused();
+});
+
+test("a sort in the URL waits for the last page, even after it fails to load", async ({
+  page,
+  spotify,
+  app
+}) => {
+  spotify.items.p1 = createTracks(101);
+  const recover = await spotify.intercept(`${ITEMS}?offset=100`, { status: 500 });
+  await page.goto("/playlists/p1?sort=title&order=desc");
+
+  await expect(app.main).toContainText("More tracks could not be loaded.");
+  await expectStatus(app, WAITING_FOR_TITLE_DESC);
+  await expect(app.button("Title").locator(".animate-spin")).toBeVisible();
+  // Another one can be chosen after the failure.
+  await app.button("Artist").click();
+  await app.button("Title").click();
+  await expectStatus(app, WAITING_FOR_TITLE);
+  await expectUnsorted(app);
+  await expectFirst(app, "Track 101", "Track 100");
+  await expect(app.table).toHaveAttribute("aria-rowcount", "101");
+
+  recover();
+  await app.button("Try again").press("Enter");
+
+  await expectSorted(app, "Title", "ascending");
+  await expect(app.table).toHaveAttribute("aria-rowcount", "102");
+  // Only the page that failed was asked for again.
+  expect(spotify.offsets(ITEMS)).toEqual([0, 100]);
   // Back to the first rows.
-  await main(page).getByRole("region", { name: "Tracks of Mix" }).focus();
+  await app.main.getByRole("region", { name: "Tracks of Mix" }).focus();
   await page.keyboard.press("Home");
-  await expect.poll(() => firstTitles(page, 2)).toEqual(["Track 1", "Track 2"]);
+  await expectFirst(app, "Track 1", "Track 2");
 });

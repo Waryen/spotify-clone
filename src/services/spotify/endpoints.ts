@@ -1,9 +1,8 @@
-import type { Playlist, Track, User } from "@/types/models";
-import type { ListPage } from "@/types/pagination";
+import type { Playlist, PlaylistDetails, Track, User } from "@/types/models";
+import type { ListPage } from "@/types/requests";
 
 import { request } from "./client";
-import { toPlaylist, toTrack, toUser } from "./mappers";
-import { fetchPage } from "./pagination";
+import { SpotifyError } from "./errors";
 import type {
   Page,
   PlaylistItemResponse,
@@ -20,162 +19,145 @@ const SEARCH_LIMIT = 10;
 /** Spotify does not return search results past this one. */
 const SEARCH_MAX_RESULTS = 1000;
 
+/** Parsing runs no script and loads nothing. */
+const htmlToText = (html: string) =>
+  new DOMParser().parseFromString(html, "text/html").body.textContent;
+
+const toPlaylist = ({ owner, ...playlist }: PlaylistResponse): Playlist => ({
+  id: playlist.id,
+  name: playlist.name,
+  description: htmlToText(playlist.description ?? ""),
+  // Spotify sorts images from the largest to the smallest.
+  imageUrl: playlist.images?.[0]?.url,
+  url: playlist.external_urls.spotify,
+  ownerId: owner.id,
+  ownerName: owner.display_name || owner.id,
+  isCollaborative: playlist.collaborative,
+  trackCount: playlist.items?.total
+});
+
+const toTrack = ({ uri, name, artists, album, duration_ms }: TrackResponse): Track => ({
+  uri,
+  name,
+  artists: artists.map((artist) => artist.name),
+  album: album.name,
+  imageUrl: album.images[0]?.url,
+  durationMs: duration_ms
+});
+
 const playlistUrl = (playlistId: string) => `/playlists/${encodeURIComponent(playlistId)}`;
-const itemsUrl = (playlistId: string) => `${playlistUrl(playlistId)}/items`;
 
-export const getCurrentUser = async (): Promise<User> =>
-  toUser(await request<UserResponse>({ url: "/me" }));
+export const getCurrentUser = async (): Promise<User> => {
+  const { id } = await request<UserResponse>({ url: "/me" });
+  return { id };
+};
 
-// Each list is returned one page at a time: pass the `nextCursor` of a page to get the next one.
+// Each list is returned one page at a time: pass the `nextCursor` of a page to get the next one. The
+// cursor is Spotify's offset.
+
+const getPage = async <T>(url: string, limit: number, offset: number, signal: AbortSignal) => {
+  const params = { limit, offset };
+  const { items, next } = await request<Page<T>>({ url, params, signal });
+  return { items, nextCursor: next ? offset + limit : undefined };
+};
 
 /** The playlists the current user owns or follows. */
 export const getPlaylists = async (
-  cursor = 0,
-  signal?: AbortSignal
+  cursor: number,
+  signal: AbortSignal
 ): Promise<ListPage<Playlist>> => {
-  const { items, nextCursor } = await fetchPage<PlaylistResponse>({
-    url: "/me/playlists",
-    limit: PLAYLISTS_LIMIT,
-    cursor,
-    signal
-  });
-  return { items: items.map(toPlaylist), nextCursor };
+  const page = await getPage<PlaylistResponse>("/me/playlists", PLAYLISTS_LIMIT, cursor, signal);
+  return { ...page, items: page.items.map(toPlaylist) };
 };
 
-export interface NewPlaylist {
-  name: string;
-  description?: string;
-}
-
-/** The description as Spotify keeps it: it does not accept line breaks. */
-export const toPlaylistDescription = (text: string) => text.replace(/\s*[\r\n]+\s*/g, " ").trim();
-
-export const createPlaylist = async ({ name, description }: NewPlaylist): Promise<Playlist> =>
-  toPlaylist(
-    await request<PlaylistResponse>({
-      method: "POST",
-      url: "/me/playlists",
-      data: { name, description: toPlaylistDescription(description ?? "") || undefined }
-    })
-  );
-
-export interface PlaylistDetails {
-  name: string;
-  description: string;
-}
-
-/** Renames a playlist and changes its description. Only its owner may. */
-export const updatePlaylist = async (
-  playlistId: string,
-  { name, description }: PlaylistDetails
-): Promise<void> => {
-  await request({
-    method: "PUT",
-    url: playlistUrl(playlistId),
-    data: { name, description: toPlaylistDescription(description) }
-  });
-};
-
-/** A page of the tracks of a playlist. */
-export interface PlaylistTracksPage extends ListPage<Track> {
-  /**
-   * The positions in the playlist of the items of the page that are left out, in order: a change
-   * made by position counts them.
-   */
-  hidden: number[];
-  /**
-   * The version of the items, given with the first page: the positions of a change are those of
-   * the tracks loaded, which the library may have known in an older version.
-   */
+/**
+ * A page of a playlist. A podcast episode or an unavailable item, which the app leaves out, is
+ * `null`: a change made by position counts it.
+ */
+export interface PlaylistTracksPage extends ListPage<Track | null> {
+  /** The version of the playlist its positions are in, given with the first page. */
   snapshotId?: string;
+  /** Spotify does not give the tracks of some followed playlists: trying again is of no use. */
+  isDenied?: boolean;
 }
 
-/** The tracks of a playlist, without its podcast episodes and unavailable items. */
 export const getPlaylistTracks = async (
   playlistId: string,
-  cursor = 0,
-  signal?: AbortSignal
+  cursor: number,
+  signal: AbortSignal
 ): Promise<PlaylistTracksPage> => {
-  const [{ items, nextCursor }, snapshot] = await Promise.all([
-    fetchPage<PlaylistItemResponse>({
-      url: itemsUrl(playlistId),
-      limit: PLAYLIST_ITEMS_LIMIT,
+  const url = playlistUrl(playlistId);
+  // Only a move needs the version: the tracks are shown without it.
+  const snapshot =
+    cursor === 0
+      ? request<SnapshotResponse>({ url, params: { fields: "snapshot_id" }, signal }).catch(
+          () => undefined
+        )
+      : undefined;
+  try {
+    const page = await getPage<PlaylistItemResponse>(
+      `${url}/items`,
+      PLAYLIST_ITEMS_LIMIT,
       cursor,
       signal
-    }),
-    // Only a move needs it: the tracks are shown without it.
-    cursor === 0
-      ? request<SnapshotResponse>({
-          url: playlistUrl(playlistId),
-          params: { fields: "snapshot_id" },
-          signal
-        }).catch(() => undefined)
-      : undefined
-  ]);
-  const tracks: Track[] = [];
-  const hidden: number[] = [];
-  items.forEach(({ item }, index) => {
-    if (item?.type === "track") tracks.push(toTrack(item));
-    else hidden.push(cursor + index);
-  });
-  return { items: tracks, nextCursor, hidden, snapshotId: snapshot?.snapshot_id };
-};
-
-// A change to the items of a playlist returns its new snapshot ID.
-
-/** Adds tracks, at most 100, at the end of a playlist. */
-export const addTracks = async (playlistId: string, uris: string[]): Promise<string> => {
-  const { snapshot_id } = await request<SnapshotResponse>({
-    method: "POST",
-    url: itemsUrl(playlistId),
-    data: { uris }
-  });
-  return snapshot_id;
-};
-
-/** Removes every occurrence of tracks, at most 100, from a playlist. */
-export const removeTracks = async (playlistId: string, uris: string[]): Promise<string> => {
-  const { snapshot_id } = await request<SnapshotResponse>({
-    method: "DELETE",
-    url: itemsUrl(playlistId),
-    data: { items: uris.map((uri) => ({ uri })) }
-  });
-  return snapshot_id;
-};
-
-export interface ItemMove {
-  /** The position of the item to move. */
-  rangeStart: number;
-  /** The position of the item it goes before, as the playlist is before the move. */
-  insertBefore: number;
-  /** The snapshot the positions are in: changes made since by others are kept. */
-  snapshotId?: string;
-}
-
-/** Moves an item of a playlist to another position. */
-export const moveItem = async (
-  playlistId: string,
-  { rangeStart, insertBefore, snapshotId }: ItemMove
-): Promise<string> => {
-  const { snapshot_id } = await request<SnapshotResponse>({
-    method: "PUT",
-    url: itemsUrl(playlistId),
-    data: { range_start: rangeStart, insert_before: insertBefore, snapshot_id: snapshotId }
-  });
-  return snapshot_id;
+    );
+    const items = page.items.map(({ item }) => (item?.type === "track" ? toTrack(item) : null));
+    return { ...page, items, snapshotId: (await snapshot)?.snapshot_id };
+  } catch (error) {
+    if (cursor === 0 && error instanceof SpotifyError && error.status === 403) {
+      return { items: [], isDenied: true };
+    }
+    throw error;
+  }
 };
 
 export const searchTracks = async (
   query: string,
-  cursor = 0,
-  signal?: AbortSignal
+  cursor: number,
+  signal: AbortSignal
 ): Promise<ListPage<Track>> => {
+  const params = { q: query, type: "track", limit: SEARCH_LIMIT, offset: cursor };
   const { tracks } = await request<{ tracks: Page<TrackResponse> }>({
     url: "/search",
-    params: { q: query, type: "track", limit: SEARCH_LIMIT, offset: cursor },
+    params,
     signal
   });
   const next = cursor + SEARCH_LIMIT;
-  const hasNext = tracks.next !== null && next + SEARCH_LIMIT <= SEARCH_MAX_RESULTS;
+  const hasNext = tracks.next !== null && next < SEARCH_MAX_RESULTS;
   return { items: tracks.items.map(toTrack), nextCursor: hasNext ? next : undefined };
 };
+
+export const createPlaylist = async ({ name, description }: PlaylistDetails) =>
+  toPlaylist(
+    await request<PlaylistResponse>({
+      method: "POST",
+      url: "/me/playlists",
+      data: { name, description: description || undefined }
+    })
+  );
+
+/** Renames a playlist and changes its description. Only its owner may. */
+export const updatePlaylist = (playlistId: string, data: PlaylistDetails) =>
+  request<void>({ method: "PUT", url: playlistUrl(playlistId), data });
+
+/** Returns the new version of the playlist. */
+const changeItems = async (method: string, playlistId: string, data: object) => {
+  const url = `${playlistUrl(playlistId)}/items`;
+  return (await request<SnapshotResponse>({ method, url, data })).snapshot_id;
+};
+
+/** Adds a track at the end of a playlist. */
+export const addTrack = (playlistId: string, uri: string) =>
+  changeItems("POST", playlistId, { uris: [uri] });
+
+/** Removes every occurrence of a track from a playlist. */
+export const removeTrack = (playlistId: string, uri: string) =>
+  changeItems("DELETE", playlistId, { items: [{ uri }] });
+
+/** Moves an item to another position, both in the version `snapshotId` of the playlist. */
+export const moveTrack = (playlistId: string, from: number, to: number, snapshotId?: string) =>
+  changeItems("PUT", playlistId, {
+    range_start: from,
+    insert_before: to > from ? to + 1 : to,
+    snapshot_id: snapshotId
+  });
