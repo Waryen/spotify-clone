@@ -87,8 +87,8 @@ test("a page that fails to load is replaced by an error, and can be loaded again
   page,
   app
 }) => {
-  // The code-split component of the playlist page, as the Vite dev server serves it.
-  const component = /\/src\/routes\/playlists\.\$playlistId\.tsx\?.*tsr-split/;
+  // The code-split component of the playlist page, as the dev server or the build names it.
+  const component = /\/playlists\.\$playlistId\.tsx\?.*tsr-split|\/playlists\._playlistId-/;
   await page.route(component, (route) => route.abort());
   await page.goto("/playlists/p1");
   await expect(page.getByRole("alert")).toContainText("Something went wrong");
