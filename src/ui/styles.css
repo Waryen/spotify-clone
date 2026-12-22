@@ -24,8 +24,6 @@
   --color-primary-hover: light-dark(#10632f, #3be477);
   --color-primary-foreground: light-dark(#ffffff, #121212);
   --color-destructive: light-dark(#c4161c, #ff8080);
-  --color-destructive-hover: light-dark(#a01217, #ff9999);
-  --color-destructive-foreground: light-dark(#ffffff, #121212);
 
   /* Typography */
   --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";

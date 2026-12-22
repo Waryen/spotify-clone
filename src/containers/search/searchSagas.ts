@@ -1,47 +1,28 @@
 import type { SagaIterator } from "redux-saga";
-import { call, put, takeLatest, takeLeading } from "redux-saga/effects";
+import { call, takeLatest, takeLeading } from "redux-saga/effects";
 
-import { searchTracks, SessionExpiredError } from "@/services/spotify";
-import { getErrorMessage, loadPage, notifyError } from "@/store/toolkit";
+import { searchTracks } from "@/services/spotify";
+import { loadPage, type PageLoad } from "@/store/toolkit";
 import type { Track } from "@/types/models";
 
-import { selectResultsList } from "./selectors";
-import {
-  closeSearch,
-  loadMoreResults,
-  resultsFailed,
-  resultsLoaded,
-  searchForTracks
-} from "./slice";
-
-function* resultsErrorSaga(error: unknown): SagaIterator<void> {
-  // The client has already started a new login.
-  if (error instanceof SessionExpiredError) return;
-  const message = getErrorMessage(error);
-  yield put(resultsFailed(message));
-  yield notifyError("Could not load the results", message);
-}
-
-function* loadResultsPageSaga(query: string): SagaIterator<void> {
-  yield call(loadPage<Track>, {
-    selectList: selectResultsList,
-    fetchPage: (cursor, signal) => searchTracks(query, cursor, signal),
-    loaded: resultsLoaded,
-    onError: resultsErrorSaga
-  });
-}
+import { loadMoreResults, resultsFailed, resultsLoaded, searchChanged } from "./slice";
 
 /** Loads the pages of a search for as long as it is the current one. */
-function* currentSearchSaga(
-  action: ReturnType<typeof searchForTracks | typeof closeSearch>
-): SagaIterator<void> {
-  // Closing a search only cancels its load.
-  if (!searchForTracks.match(action)) return;
-  yield call(loadResultsPageSaga, action.payload);
-  yield takeLeading(loadMoreResults.type, loadResultsPageSaga, action.payload);
+function* currentSearchSaga({
+  payload: query
+}: ReturnType<typeof searchChanged>): SagaIterator<void> {
+  if (query === undefined) return;
+  const load: PageLoad<Track> = {
+    selectList: (state) => state.search,
+    fetchPage: (cursor, signal) => searchTracks(query, cursor, signal),
+    loaded: resultsLoaded,
+    failed: resultsFailed,
+    errorMessage: "Could not load the results"
+  };
+  yield call(loadPage<Track>, load);
+  yield takeLeading(loadMoreResults.type, loadPage<Track>, load);
 }
 
 export default function* searchSaga(): SagaIterator<void> {
-  // Only the last search matters.
-  yield takeLatest([searchForTracks.type, closeSearch.type], currentSearchSaga);
+  yield takeLatest(searchChanged.type, currentSearchSaga);
 }

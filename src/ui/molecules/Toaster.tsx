@@ -1,5 +1,5 @@
 import { CircleAlert, CircleCheck } from "lucide-react";
-import { CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { Toaster as Sonner } from "sonner";
 
 // Sonner is styled through its own CSS variables.
@@ -14,27 +14,15 @@ const style = {
 
 // Sonner's own focus ring is invisible on a dark background. Its CSS is not in a cascade layer, so
 // only important utilities override it.
-const focusRing =
+const toast =
   "focus-visible:outline-2! focus-visible:outline-offset-2! focus-visible:outline-ring!";
 
-export type ToasterProps = {
-  /** The theme of the app. `system` follows the theme of the operating system. */
-  theme?: "light" | "dark" | "system";
-};
-
 /** Shows the toasts sent with sonner's `toast()`. Render it once, at the root of the app. */
-export const Toaster = ({ theme = "system" }: ToasterProps) => (
+export const Toaster = ({ theme }: { theme: "light" | "dark" | "system" }) => (
   <Sonner
     theme={theme}
     style={style}
-    toastOptions={{
-      classNames: {
-        toast: focusRing,
-        actionButton: focusRing,
-        cancelButton: focusRing,
-        closeButton: focusRing
-      }
-    }}
+    toastOptions={{ classNames: { toast } }}
     icons={{
       success: <CircleCheck className="size-4 text-primary" />,
       error: <CircleAlert className="size-4 text-destructive" />

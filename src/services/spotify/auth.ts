@@ -1,7 +1,6 @@
 import axios from "axios";
 
 import { toSpotifyError } from "./errors";
-import { base64encode, generateRandomString, sha256 } from "./pkce";
 import type { TokenResponse } from "./responses";
 
 const SCOPES = [
@@ -33,53 +32,55 @@ const getClientId = () => {
   return clientId;
 };
 
-/** The Spotify login page, and the verifier `exchangeCode` needs when the user comes back. */
-export async function createLoginRequest(): Promise<{ url: string; codeVerifier: string }> {
-  const clientId = getClientId();
-  const codeVerifier = generateRandomString(64);
-  const url = new URL("https://accounts.spotify.com/authorize");
-  url.search = new URLSearchParams({
+const toBase64Url = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes))
+    .replace(/=/g, "")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_");
+
+/**
+ * The Spotify login page, and the verifier `exchangeCode` needs when the user comes back.
+ * See https://developer.spotify.com/documentation/web-api/tutorials/code-pkce-flow
+ */
+export const createLoginRequest = async () => {
+  const codeVerifier = toBase64Url(crypto.getRandomValues(new Uint8Array(48)));
+  const challenge = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(codeVerifier));
+  const params = new URLSearchParams({
     response_type: "code",
-    client_id: clientId,
+    client_id: getClientId(),
     scope: SCOPES.join(" "),
     code_challenge_method: "S256",
-    code_challenge: base64encode(await sha256(codeVerifier)),
+    code_challenge: toBase64Url(new Uint8Array(challenge)),
     redirect_uri: REDIRECT_URI
-  }).toString();
-  return { url: url.toString(), codeVerifier };
-}
+  });
+  return { url: `https://accounts.spotify.com/authorize?${params}`, codeVerifier };
+};
 
-async function requestToken(params: Record<string, string>): Promise<TokenResponse> {
+const requestToken = async (params: Record<string, string>): Promise<Token> => {
   const body = new URLSearchParams({ client_id: getClientId(), ...params });
   try {
     const { data } = await axios.post<TokenResponse>(
       "https://accounts.spotify.com/api/token",
       body
     );
-    return data;
+    return {
+      accessToken: data.access_token,
+      // A refresh does not always return a new one.
+      refreshToken: data.refresh_token ?? params.refresh_token,
+      expiresAt: Date.now() + data.expires_in * 1000
+    };
   } catch (error) {
     throw toSpotifyError(error);
   }
-}
+};
 
-const toToken = (response: TokenResponse, previousRefreshToken = ""): Token => ({
-  accessToken: response.access_token,
-  refreshToken: response.refresh_token ?? previousRefreshToken,
-  expiresAt: Date.now() + response.expires_in * 1000
-});
+export const exchangeCode = (code: string, codeVerifier: string) =>
+  requestToken({
+    grant_type: "authorization_code",
+    code,
+    code_verifier: codeVerifier,
+    redirect_uri: REDIRECT_URI
+  });
 
-export const exchangeCode = async (code: string, codeVerifier: string): Promise<Token> =>
-  toToken(
-    await requestToken({
-      grant_type: "authorization_code",
-      code,
-      code_verifier: codeVerifier,
-      redirect_uri: REDIRECT_URI
-    })
-  );
-
-export const refreshToken = async (currentRefreshToken: string): Promise<Token> =>
-  toToken(
-    await requestToken({ grant_type: "refresh_token", refresh_token: currentRefreshToken }),
-    currentRefreshToken
-  );
+export const refreshToken = (currentRefreshToken: string) =>
+  requestToken({ grant_type: "refresh_token", refresh_token: currentRefreshToken });

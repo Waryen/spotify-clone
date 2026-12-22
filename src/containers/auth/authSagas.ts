@@ -1,36 +1,37 @@
+import type { Store } from "@reduxjs/toolkit";
 import type { RouterHistory } from "@tanstack/react-router";
-import type { SagaIterator } from "redux-saga";
+import type { SagaIterator, SagaMiddleware } from "redux-saga";
 import { call, put, select, take, takeLeading } from "redux-saga/effects";
 
 import {
+  connectSession,
   createLoginRequest,
   exchangeCode,
   getCurrentUser,
   refreshToken,
-  SessionExpiredError,
   SpotifyError,
   type Token
 } from "@/services/spotify";
+import type { RootState } from "@/store/store";
 import { getErrorMessage } from "@/store/toolkit";
-import type { User } from "@/types/models";
 
-import { redirectTo } from "./redirect";
-import { selectAccessToken } from "./selectors";
 import { accessTokenChanged, login, sessionFailed, sessionStarted, startSession } from "./slice";
 import {
   clearToken,
   loadToken,
-  saveCodeVerifier,
-  saveReturnUrl,
+  saveLogin,
   saveToken,
   takeCodeVerifier,
   takeReturnUrl
 } from "./storage";
 
-/** The only place that sets a token, so that Redux and the storage always hold the same one. */
-function* setToken(token: Token): SagaIterator<void> {
+const selectAccessToken = (state: RootState) => state.authentication.accessToken;
+
+/** The only place that saves a token, so that Redux and the storage always hold the same one. */
+function* saveTokenSaga(token: Token): SagaIterator<string> {
   yield call(saveToken, token);
   yield put(accessTokenChanged(token.accessToken));
+  return token.accessToken;
 }
 
 /**
@@ -38,41 +39,44 @@ function* setToken(token: Token): SagaIterator<void> {
  * again, and throws if the refresh failed for another reason, such as the network: the session may
  * still be valid then.
  */
-export function* renewTokenSaga(): SagaIterator<string | undefined> {
-  const currentToken: string | undefined = yield select(selectAccessToken);
-  const savedToken: Token | undefined = yield call(loadToken);
-  if (!savedToken) return undefined;
+function* renewTokenSaga(): SagaIterator<string | undefined> {
+  const saved: Token | undefined = yield call(loadToken);
+  if (!saved) return undefined;
 
   // Saved by a previous visit, or refreshed by another tab.
-  if (savedToken.accessToken !== currentToken && savedToken.expiresAt > Date.now()) {
-    yield put(accessTokenChanged(savedToken.accessToken));
-    return savedToken.accessToken;
+  if (saved.accessToken !== (yield select(selectAccessToken)) && saved.expiresAt > Date.now()) {
+    return yield call(saveTokenSaga, saved);
   }
-
   try {
-    const token: Token = yield call(refreshToken, savedToken.refreshToken);
-    yield call(setToken, token);
-    return token.accessToken;
+    return yield call(saveTokenSaga, yield call(refreshToken, saved.refreshToken));
   } catch (error) {
     if (!(error instanceof SpotifyError && error.code === "invalid_grant")) throw error;
-
     // Another tab may have used the refresh token first, and saved the new one.
-    const latestToken: Token | undefined = yield call(loadToken);
-    if (!latestToken || latestToken.refreshToken === savedToken.refreshToken) return undefined;
-    yield put(accessTokenChanged(latestToken.accessToken));
-    return latestToken.accessToken;
+    const latest: Token | undefined = yield call(loadToken);
+    if (!latest || latest.refreshToken === saved.refreshToken) return undefined;
+    return yield call(saveTokenSaga, latest);
   }
 }
+
+/** Gives the Spotify client the token of the store, and the means to renew it. */
+export const connectAuth = (
+  store: Pick<Store<RootState>, "getState" | "dispatch">,
+  sagaMiddleware: SagaMiddleware
+) =>
+  connectSession({
+    getAccessToken: () => selectAccessToken(store.getState()),
+    renewAccessToken: () => sagaMiddleware.run(renewTokenSaga).toPromise(),
+    end: () => store.dispatch(login())
+  });
 
 /**
  * Returns the authorization code Spotify has added to the URL, if any, and goes back to the page the
  * user wanted before the login. The code leaves the URL before it is used: it works only once.
  */
-function takeAuthorizationCode(history: RouterHistory) {
+const takeAuthorizationCode = (history: RouterHistory) => {
   const url = new URL(history.location.href, window.location.origin);
   const code = url.searchParams.get("code");
-  const isRefused = url.searchParams.has("error");
-  if (!code && !isRefused) return null;
+  if (!code && !url.searchParams.has("error")) return null;
 
   const returnUrl = takeReturnUrl();
   // Not an answer to a login of this tab.
@@ -82,29 +86,21 @@ function takeAuthorizationCode(history: RouterHistory) {
   history.replace(returnUrl ?? url.pathname + url.search + url.hash);
   if (!code) throw new Error("Spotify refused the login. Reload the page to try again.");
   return code;
-}
-
-function* exchangeCodeSaga(code: string): SagaIterator<void> {
-  const codeVerifier: string | null = yield call(takeCodeVerifier);
-  if (!codeVerifier) throw new Error("The login was not started from this browser");
-  const token: Token = yield call(exchangeCode, code, codeVerifier);
-  yield call(setToken, token);
-}
+};
 
 function* startSessionSaga(history: RouterHistory): SagaIterator<void> {
   try {
     const code: string | null = yield call(takeAuthorizationCode, history);
     if (code) {
-      yield call(exchangeCodeSaga, code);
+      const codeVerifier: string | null = yield call(takeCodeVerifier);
+      if (!codeVerifier) throw new Error("The login was not started from this browser");
+      yield call(saveTokenSaga, yield call(exchangeCode, code, codeVerifier));
     } else if (!(yield call(renewTokenSaga))) {
       yield put(login());
       return;
     }
-    const user: User = yield call(getCurrentUser);
-    yield put(sessionStarted(user));
+    yield put(sessionStarted(yield call(getCurrentUser)));
   } catch (error) {
-    // The client has already started a new login.
-    if (error instanceof SessionExpiredError) return;
     yield put(sessionFailed(getErrorMessage(error)));
   }
 }
@@ -112,17 +108,15 @@ function* startSessionSaga(history: RouterHistory): SagaIterator<void> {
 function* loginSaga(history: RouterHistory): SagaIterator<void> {
   try {
     yield call(clearToken);
-    const { url, codeVerifier }: { url: string; codeVerifier: string } =
-      yield call(createLoginRequest);
-    yield call(saveCodeVerifier, codeVerifier);
-    yield call(saveReturnUrl, history.location.href);
-    yield call(redirectTo, url);
+    const { url, codeVerifier } = yield call(createLoginRequest);
+    yield call(saveLogin, codeVerifier, history.location.href);
+    yield call(() => window.location.assign(url));
   } catch (error) {
     yield put(sessionFailed(getErrorMessage(error)));
   }
 }
 
-export default function* authSaga(history: RouterHistory): SagaIterator<void> {
+export function* authSaga(history: RouterHistory): SagaIterator<void> {
   yield takeLeading(login.type, loginSaga, history);
   // Only once: React's strict mode runs effects twice, and a code can be exchanged only once.
   yield take(startSession.type);

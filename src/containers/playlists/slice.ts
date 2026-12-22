@@ -1,158 +1,114 @@
-import { createAction, createSlice, PayloadAction } from "@reduxjs/toolkit";
+import { createSlice, nanoid, type PayloadAction } from "@reduxjs/toolkit";
 
-import type { NewPlaylist, PlaylistDetails } from "@/services/spotify";
-import {
-  addPage,
-  emptyList,
-  type PaginatedState,
-  setPagePending,
-  setRequestError
-} from "@/store/toolkit";
+import type { PlaylistTracksPage } from "@/services/spotify";
+import { addPage, emptyList, type PaginatedList, requestPage } from "@/store/toolkit";
 import type { Playlist } from "@/types/models";
-import type { ListPage } from "@/types/pagination";
+import type { ListPage } from "@/types/requests";
 
 import {
-  type TrackAddition,
-  trackAdditionFailed,
-  trackAdditionStarted,
-  type TrackRemoval,
-  trackRemovalConfirmed,
-  trackRemovalFailed,
-  trackRemovalStarted
-} from "./tracksSlice";
+  changePlaylists,
+  changeTracks,
+  type OpenPlaylist,
+  type PendingChange,
+  type PlaylistChange
+} from "./changes";
 
-/** A playlist that Spotify has not confirmed yet. Until then it has no ID, only a local key. */
-export interface PlaylistInCreation {
-  key: string;
-  name: string;
+export interface PlaylistsState {
+  /** The user's playlists, in Spotify's order. */
+  library: PaginatedList<Playlist>;
+  open: OpenPlaylist;
+  /** In the order they were made, whichever playlist is open. */
+  pending: PendingChange[];
 }
 
-/** New details of a playlist, to be sent to Spotify. */
-export interface DetailsEdit extends PlaylistDetails {
-  playlistId: string;
-}
-
-/** An edit that Spotify has not confirmed yet. Its local key tells it from the others. */
-export interface PendingDetailsEdit extends DetailsEdit {
-  key: string;
-}
-
-/** The library, in Spotify's order. */
-export interface PlaylistsState extends PaginatedState<Playlist> {
-  /** The most recent first. */
-  inCreation: PlaylistInCreation[];
-  /**
-   * In the order they were made. The playlists show the last of theirs, and keep the details Spotify
-   * has confirmed, to go back to if it rejects the others.
-   */
-  pendingEdits: PendingDetailsEdit[];
-}
-
-const initialState: PlaylistsState = { ...emptyList, inCreation: [], pendingEdits: [] };
-
-const removePendingEdit = (state: PlaylistsState, key: string) => {
-  state.pendingEdits = state.pendingEdits.filter((edit) => edit.key !== key);
-};
-
-const removeInCreation = (state: PlaylistsState, key: string) => {
-  state.inCreation = state.inCreation.filter((playlist) => playlist.key !== key);
-};
-
-const countTracks = (state: PlaylistsState, playlistId: string, change: number) => {
-  const playlist = state.items.find(({ id }) => id === playlistId);
-  if (playlist?.trackCount !== undefined) playlist.trackCount += change;
-};
-
-/** Asks for a new playlist. The saga turns it into the `creation…` actions below. */
-export const createPlaylist = createAction<NewPlaylist>("playlists/createPlaylist");
-
-/** Renames a playlist and changes its description. The saga turns it into the `edit…` actions. */
-export const editPlaylistDetails = createAction<DetailsEdit>("playlists/editPlaylistDetails");
-
-/** Adds a track at the end of a playlist. The saga turns it into the `trackAddition…` actions. */
-export const addTrackToPlaylist = createAction<TrackAddition>("playlists/addTrackToPlaylist");
-
-/**
- * Removes every occurrence of a track from a playlist, as Spotify removes by URI. The saga turns it
- * into the `trackRemoval…` actions.
- */
-export const removeTrackFromPlaylist = createAction<Omit<TrackRemoval, "occurrences">>(
-  "playlists/removeTrackFromPlaylist"
-);
-
-/** Moves a track of the open playlist. The saga turns it into the `trackMove…` actions. */
-export const moveTrackInPlaylist = createAction<TrackMoveRequest>("playlists/moveTrackInPlaylist");
-
-/** A move of the track at index `from` of the loaded tracks of a playlist to index `to`. */
-export interface TrackMoveRequest {
-  playlistId: string;
-  from: number;
-  to: number;
+/** What Spotify returns for a change, if anything. */
+export interface Confirmation {
+  playlist?: Playlist;
+  snapshotId?: string;
 }
 
 const playlistsSlice = createSlice({
   name: "playlists",
-  initialState,
+  initialState: { library: emptyList, open: emptyList, pending: [] } as PlaylistsState,
   reducers: {
     /** Loads the next page: the first one to begin with, or the one that failed. */
-    loadPlaylists: (state) => {
-      setPagePending(state);
-    },
-    playlistsLoaded: (state, { payload }: PayloadAction<ListPage<Playlist>>) => {
+    loadPlaylists: ({ library }) => requestPage(library),
+    playlistsLoaded: ({ library }, { payload }: PayloadAction<ListPage<Playlist>>) => {
       // The library may have changed on Spotify since the previous page, which shifts this one.
-      const known = new Set(state.items.map(({ id }) => id));
-      const items = payload.items.filter(({ id }) => !known.has(id));
-      addPage(state, { ...payload, items });
+      const known = new Set(library.items.map(({ id }) => id));
+      addPage(library, { ...payload, items: payload.items.filter(({ id }) => !known.has(id)) });
     },
-    playlistsFailed: (state, action: PayloadAction<string>) => {
-      setRequestError(state, action.payload);
+    playlistsFailed: ({ library }) => {
+      library.status = "error";
     },
-    creationStarted: (state, action: PayloadAction<PlaylistInCreation>) => {
-      state.inCreation.unshift(action.payload);
+
+    /**
+     * Opens a playlist and loads all its pages, one after the other, to know every track it holds
+     * (docs/ARCHITECTURE.md, API). An empty ID only closes the open one.
+     */
+    openPlaylist: (state, { payload: playlistId }: PayloadAction<string>) => {
+      state.open = playlistId ? { ...emptyList, playlistId, status: "pending" } : emptyList;
     },
-    creationConfirmed: (
+    /** Goes on from the page that failed. */
+    retryTracks: ({ open }) => requestPage(open),
+    tracksFetching: ({ open }) => {
+      open.isFetching = true;
+    },
+    tracksLoaded: ({ open }, { payload }: PayloadAction<PlaylistTracksPage>) => {
+      addPage(open, payload);
+      // The list stays pending until its last page.
+      open.status = payload.nextCursor === undefined ? "success" : "pending";
+      // A change confirmed while the first page was on its way has a newer version.
+      open.snapshotId ??= payload.snapshotId;
+      open.isDenied = payload.isDenied;
+      open.isFetching = false;
+    },
+    tracksFailed: ({ open }) => {
+      open.status = "error";
+      open.isFetching = false;
+    },
+
+    /** Shows a change at once. The saga sends it to Spotify, which confirms it or not. */
+    changePlaylist: {
+      prepare: (change: PlaylistChange) => ({ payload: { ...change, key: nanoid(), count: 0 } }),
+      reducer: ({ open, pending }, { payload: change }: PayloadAction<PendingChange>) => {
+        const shown = pending.reduce(changeTracks, open);
+        const count = changeTracks(shown, change).items.length - shown.items.length;
+        pending.push({ ...change, count });
+      }
+    },
+    changeConfirmed: (
       state,
-      { payload: { key, playlist } }: PayloadAction<{ key: string; playlist: Playlist }>
+      { payload: { key, playlist, snapshotId } }: PayloadAction<Confirmation & { key: string }>
     ) => {
-      removeInCreation(state, key);
-      // A page of the library loaded in the meantime may already hold it.
-      state.items = [playlist, ...state.items.filter(({ id }) => id !== playlist.id)];
+      const index = state.pending.findIndex((change) => change.key === key);
+      const [change] = state.pending.splice(index, 1);
+      const { library, open } = state;
+      if (playlist) {
+        // A page of the library loaded in the meantime may already hold it.
+        library.items = [playlist, ...library.items.filter(({ id }) => id !== playlist.id)];
+        return;
+      }
+      state.open = changeTracks(open, change);
+      if (open.playlistId === change.playlistId) {
+        state.open.snapshotId = snapshotId ?? open.snapshotId;
+        // The pages loaded in the meantime may hold other copies of a removed track.
+        if (change.type === "remove" && open.items.length > 0) {
+          change.count = state.open.items.length - open.items.length;
+        }
+      }
+      library.items = changePlaylists(library.items, change);
     },
-    creationFailed: (state, action: PayloadAction<string>) => {
-      removeInCreation(state, action.payload);
-    },
-    editStarted: (state, action: PayloadAction<PendingDetailsEdit>) => {
-      state.pendingEdits.push(action.payload);
-    },
-    editConfirmed: (
-      state,
-      { payload: { key, playlistId, name, description } }: PayloadAction<PendingDetailsEdit>
-    ) => {
-      removePendingEdit(state, key);
-      const playlist = state.items.find(({ id }) => id === playlistId);
-      if (playlist) Object.assign(playlist, { name, description });
-    },
-    editFailed: (state, action: PayloadAction<string>) => {
-      removePendingEdit(state, action.payload);
-    }
-  },
-  extraReducers: (builder) => {
-    builder
-      .addCase(trackAdditionStarted, (state, { payload }) =>
-        countTracks(state, payload.playlistId, 1)
-      )
-      .addCase(trackAdditionFailed, (state, { payload }) =>
-        countTracks(state, payload.playlistId, -1)
-      )
-      .addCase(trackRemovalStarted, (state, { payload }) =>
-        countTracks(state, payload.playlistId, -payload.occurrences)
-      )
-      .addCase(trackRemovalConfirmed, (state, { payload }) =>
-        countTracks(state, payload.playlistId, -payload.lateOccurrences)
-      )
-      .addCase(trackRemovalFailed, (state, { payload }) =>
-        countTracks(state, payload.playlistId, payload.occurrences)
+    /** Also takes back the later moves in the same playlist: their positions counted on it. */
+    changeFailed: (state, { payload: key }: PayloadAction<string>) => {
+      const index = state.pending.findIndex((change) => change.key === key);
+      const failed = state.pending[index];
+      const isMove = (change: PendingChange) =>
+        change.type === "move" && change.playlistId === failed.playlistId;
+      state.pending = state.pending.filter(
+        (change, i) => i !== index && !(i > index && isMove(failed) && isMove(change))
       );
+    }
   }
 });
 
@@ -160,12 +116,14 @@ export const {
   loadPlaylists,
   playlistsLoaded,
   playlistsFailed,
-  creationStarted,
-  creationConfirmed,
-  creationFailed,
-  editStarted,
-  editConfirmed,
-  editFailed
+  openPlaylist,
+  retryTracks,
+  tracksFetching,
+  tracksLoaded,
+  tracksFailed,
+  changePlaylist,
+  changeConfirmed,
+  changeFailed
 } = playlistsSlice.actions;
 
 export default playlistsSlice.reducer;

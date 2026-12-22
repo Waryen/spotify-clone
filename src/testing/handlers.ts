@@ -1,6 +1,6 @@
 import { http, HttpResponse } from "msw";
 
-import type { NewPlaylist } from "@/services/spotify";
+import type { PlaylistDetails as NewPlaylist } from "@/types/models";
 
 import {
   createPage,
@@ -22,7 +22,7 @@ export const handlers = [
   http.get(`${API}/me`, () => HttpResponse.json(USER)),
   http.get(`${API}/me/playlists`, () => HttpResponse.json(createPage(PLAYLISTS))),
   http.post<never, NewPlaylist>(`${API}/me/playlists`, async ({ request }) => {
-    const { name, description = null } = await request.json();
+    const { name, description } = await request.json();
     const playlist = createPlaylistResponse({ id: "new-playlist", name, description });
     return HttpResponse.json(playlist, { status: 201 });
   }),

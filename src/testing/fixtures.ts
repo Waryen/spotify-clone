@@ -47,7 +47,6 @@ export const createTrack = (overrides: Partial<TrackResponse> = {}): TrackRespon
     uri: `spotify:track:${id}`,
     name: `Track ${id}`,
     duration_ms: 180_000,
-    external_urls: { spotify: `https://open.spotify.com/track/${id}` },
     artists: [{ name: "Ada" }, { name: "Grace" }],
     album: { name: "Album", images: [{ url: IMAGE_URL }] },
     ...overrides

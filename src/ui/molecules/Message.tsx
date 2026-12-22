@@ -1,6 +1,7 @@
-import { ComponentProps, ReactNode } from "react";
+import type { ReactNode } from "react";
 
-export type MessageProps = Pick<ComponentProps<"div">, "role"> & {
+type MessageProps = {
+  role?: "alert";
   title: string;
   description: string;
   /** What the user can do about it. */

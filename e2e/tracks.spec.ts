@@ -287,7 +287,6 @@ test("a local file is listed, with no cover, among the tracks", async ({ page })
     id: null,
     uri: "spotify:local:Ada:Album:Local+song:10",
     name: "Local song",
-    external_urls: {},
     album: { name: "Album", images: [] }
   });
   await page.route(ITEMS_URL, (route) =>
