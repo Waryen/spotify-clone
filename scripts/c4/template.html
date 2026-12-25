@@ -1,0 +1,1130 @@
+<!doctype html>
+<!-- Generated from the code by `npm run c4`. Do not edit docs/c4-diagram.html: see scripts/c4. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Spotify Clone – C4 diagram</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --canvas: light-dark(#f4f6f5, #121413);
+        --dot: light-dark(#d3d9d6, #2a2f2c);
+        --surface: light-dark(#ffffff, #1d201e);
+        --scope: light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.025));
+        --hover: light-dark(#eaeeec, #2a2e2b);
+        --text: light-dark(#17201b, #f1f4f2);
+        --muted: light-dark(#5a655f, #a5b0aa);
+        --border: light-dark(#ccd4d0, #3b433f);
+        --frame: light-dark(#9faca5, #5b665f);
+        --edge: light-dark(#87938d, #707c75);
+        --accent: light-dark(#127237, #1ed760);
+        --accent-soft: light-dark(#e2f2e8, #17361f);
+        --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font:
+          14px/20px system-ui,
+          sans-serif;
+        color: var(--text);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        height: 100dvh;
+        display: grid;
+        grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 340px;
+        background: var(--canvas);
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        background: none;
+        border: 0;
+        padding: 0;
+        text-align: left;
+        cursor: pointer;
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      ul,
+      ol {
+        margin: 0;
+        padding: 0;
+      }
+      ul,
+      ol {
+        list-style: none;
+      }
+      code {
+        font-family: var(--mono);
+        font-size: 0.92em;
+        overflow-wrap: anywhere;
+      }
+
+      header {
+        grid-column: 1 / -1;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px 24px;
+        padding: 10px 16px;
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+      }
+      header p {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      #breadcrumb {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px;
+      }
+      #breadcrumb li + li::before {
+        content: "/";
+        color: var(--muted);
+        margin-right: 4px;
+      }
+      #breadcrumb button {
+        padding: 4px 8px;
+        border-radius: 6px;
+      }
+      #breadcrumb button:hover {
+        background: var(--hover);
+      }
+      #breadcrumb [aria-current] {
+        font-weight: 600;
+      }
+      #breadcrumb span {
+        margin-right: 6px;
+        color: var(--accent);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      #canvas {
+        position: relative;
+        overflow: hidden;
+        touch-action: none;
+        cursor: grab;
+        user-select: none;
+        background-image: radial-gradient(var(--dot) 1px, transparent 1.5px);
+        outline-offset: -2px;
+      }
+      #canvas.is-panning,
+      #canvas.is-panning * {
+        cursor: grabbing;
+      }
+      #stage {
+        position: absolute;
+        top: 0;
+        left: 0;
+        transform-origin: 0 0;
+      }
+      #stage.is-animated {
+        transition:
+          transform 0.28s ease-in-out,
+          opacity 0.28s ease-in-out;
+      }
+
+      .scope,
+      .box,
+      .label,
+      #edges {
+        position: absolute;
+      }
+      .scope {
+        border: 1.5px dashed var(--frame);
+        border-radius: 18px;
+        background: var(--scope);
+      }
+      .scope > button {
+        position: absolute;
+        top: 14px;
+        left: 20px;
+        max-width: calc(100% - 40px);
+        font-weight: 600;
+        border-radius: 4px;
+      }
+      .scope small {
+        margin-left: 6px;
+        font-size: 12px;
+        font-weight: 400;
+        color: var(--muted);
+      }
+
+      .box {
+        padding: 13px 14px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--surface);
+        box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
+        transition: opacity 0.15s;
+      }
+      .box.is-outside {
+        border: 1px dashed var(--frame);
+        background: var(--canvas);
+        box-shadow: none;
+      }
+      .box:hover,
+      .box.is-selected,
+      .scope.is-selected {
+        border-color: var(--accent);
+      }
+      .box.is-selected {
+        box-shadow: 0 0 0 2px var(--accent);
+      }
+      .box header {
+        all: unset;
+        display: flex;
+        gap: 10px;
+      }
+      .box svg {
+        flex: none;
+        width: 36px;
+        height: 36px;
+        padding: 8px;
+        margin-top: 1px;
+        border-radius: 9px;
+        color: var(--muted);
+        background: var(--hover);
+      }
+      .box.can-open svg {
+        color: var(--accent);
+        background: var(--accent-soft);
+      }
+      .box.can-open .type {
+        padding-right: 22px;
+      }
+      .box.is-module svg {
+        display: none;
+      }
+      .box header div {
+        min-width: 0;
+        flex: 1;
+      }
+      .type {
+        height: 16px;
+        font-size: 11px;
+        line-height: 16px;
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .open {
+        display: block;
+        max-width: 100%;
+        height: 22px;
+        font-size: 15px;
+        line-height: 22px;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        outline: none;
+      }
+      /* The whole box is the button. */
+      .open::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 11px;
+      }
+      .open:focus-visible::after {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+      .box p {
+        margin-top: 6px;
+        font-size: 13px;
+        line-height: 18px;
+        color: var(--muted);
+      }
+      .box ul {
+        margin-top: 6px;
+        padding-top: 5px;
+        border-top: 1px solid var(--border);
+        font: 12px/18px var(--mono);
+        white-space: nowrap;
+      }
+      .details {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        text-align: center;
+        font:
+          italic 600 14px/24px Georgia,
+          serif;
+        color: var(--muted);
+      }
+      .details:hover {
+        background: var(--hover);
+        color: var(--text);
+      }
+
+      #edges {
+        overflow: visible;
+        pointer-events: none;
+      }
+      #edges path {
+        fill: none;
+      }
+      #edges g {
+        transition: opacity 0.15s;
+      }
+      .line {
+        stroke: var(--edge);
+        stroke-width: 1.5;
+        marker-end: url(#arrow);
+      }
+      .is-type-only .line {
+        stroke-dasharray: 5 4;
+      }
+      .hit {
+        stroke: transparent;
+        stroke-width: 14;
+        pointer-events: stroke;
+        cursor: pointer;
+      }
+      .is-active .line {
+        stroke: var(--accent);
+        stroke-width: 2;
+        marker-end: url(#arrow-active);
+      }
+      .label {
+        display: grid;
+        place-items: center;
+        font-size: 11.5px;
+        line-height: 15px;
+        text-align: center;
+        color: var(--muted);
+        background: var(--canvas);
+        border-radius: 6px;
+        cursor: pointer;
+        transition: opacity 0.15s;
+      }
+      .label.is-active {
+        color: var(--accent);
+      }
+      .is-dimmed {
+        opacity: 0.22;
+      }
+
+      #controls {
+        position: absolute;
+        left: 12px;
+        bottom: 12px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        cursor: default;
+      }
+      #controls > * {
+        display: flex;
+        align-items: center;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--surface);
+      }
+      #controls button {
+        min-width: 32px;
+        height: 30px;
+        padding: 0 10px;
+        text-align: center;
+        border-radius: 7px;
+      }
+      #controls button:hover {
+        background: var(--hover);
+      }
+      #legend {
+        gap: 14px;
+        height: 32px;
+        padding: 0 12px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      #legend li {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      #legend [hidden] {
+        display: none;
+      }
+      #legend i {
+        width: 18px;
+        height: 12px;
+        border: 1.5px solid var(--accent);
+        border-radius: 3px;
+        background: var(--accent-soft);
+      }
+      #legend .outside {
+        border: 1.5px dashed var(--edge);
+        background: none;
+      }
+      #legend .types {
+        height: 0;
+        border-width: 1.5px 0 0;
+        border-style: dashed;
+        border-color: var(--edge);
+        border-radius: 0;
+      }
+
+      aside {
+        overflow: auto;
+        padding: 20px;
+        background: var(--surface);
+        border-left: 1px solid var(--border);
+        overflow-wrap: break-word;
+      }
+      aside > * + * {
+        margin-top: 12px;
+      }
+      aside .type {
+        height: auto;
+        padding: 0;
+        font-size: 12px;
+        white-space: normal;
+      }
+      aside h2 {
+        margin-top: 2px;
+        font-size: 20px;
+        line-height: 26px;
+      }
+      aside h3 {
+        margin-top: 22px;
+        font-size: 13px;
+      }
+      aside h3 + * {
+        margin-top: 8px;
+      }
+      aside li + li {
+        margin-top: 8px;
+      }
+      aside .muted,
+      aside li small {
+        color: var(--muted);
+      }
+      aside li small {
+        display: block;
+        font-size: 13px;
+        line-height: 18px;
+      }
+      .notes {
+        list-style: disc;
+        padding-left: 18px;
+      }
+      .tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .tags li {
+        margin: 0;
+        padding: 2px 8px;
+        border-radius: 6px;
+        font-size: 12px;
+        background: var(--hover);
+      }
+      .primary {
+        padding: 7px 14px;
+        border-radius: 8px;
+        font-weight: 600;
+        color: light-dark(#ffffff, #121212);
+        background: var(--accent);
+      }
+      .relations li {
+        margin: 0 -8px;
+      }
+      .relations button,
+      .relations div {
+        width: 100%;
+        padding: 6px 8px;
+        border-radius: 6px;
+      }
+      .relations button:hover {
+        background: var(--hover);
+      }
+      .kind {
+        margin-left: 6px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      @media (max-width: 800px) {
+        body {
+          grid-template: auto minmax(0, 1fr) 36dvh / minmax(0, 1fr);
+        }
+        aside {
+          border-left: 0;
+          border-top: 1px solid var(--border);
+        }
+        #legend {
+          display: none !important;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #stage.is-animated {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav aria-label="Levels"><ol id="breadcrumb"></ol></nav>
+      <p>Read only. Generated from the code by <code>npm run c4</code>.</p>
+    </header>
+    <main id="canvas" tabindex="-1">
+      <div id="stage"></div>
+      <div id="controls">
+        <div role="group" aria-label="Zoom">
+          <button id="zoom-out" aria-label="Zoom out">−</button>
+          <button id="zoom-in" aria-label="Zoom in">+</button>
+          <button id="fit">Fit</button>
+        </div>
+        <ul id="legend" aria-label="Legend">
+          <li><i></i>Click to open</li>
+          <li><i class="outside"></i>Outside of the scope</li>
+          <li id="legend-types"><i class="types"></i>Only types</li>
+        </ul>
+      </div>
+    </main>
+    <aside id="panel" aria-label="Details" aria-live="polite"></aside>
+    <noscript>The diagram needs JavaScript.</noscript>
+
+    <script id="diagrams" type="application/json">
+      __DIAGRAMS__
+    </script>
+    <script>
+      const diagrams = new Map(
+        JSON.parse(document.getElementById("diagrams").textContent).map((it) => [it.id, it])
+      );
+      const [canvas, stage, panel, breadcrumb] = ["canvas", "stage", "panel", "breadcrumb"].map(
+        (id) => document.getElementById(id)
+      );
+      const SVG = "http://www.w3.org/2000/svg";
+      const ICONS = {
+        person: "M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM4 21a8 8 0 0 1 16 0",
+        system: "M7 18a5 5 0 0 1-.6-9.96A6 6 0 0 1 18 9.2 4.5 4.5 0 0 1 17.500 18Z",
+        store: "M4 6c0-4 16-4 16 0v12c0 4-16 4-16 0ZM4 6c0 4 16 4 16 0M4 12c0 4 16 4 16 0",
+        part: "M12 3 4 7.500v9L12 21l8-4.500v-9ZM4 7.500l8 4.500 8-4.500M12 12v9"
+      };
+
+      let diagram;
+      /** The boxes of the current diagram, by ID, whatever they are in. */
+      let boxes;
+      /** A box or an edge of the current diagram. */
+      let selected;
+      let elements;
+      let view = { x: 0, y: 0, scale: 1 };
+
+      // Helpers.
+
+      const h = (tag, props = {}, ...children) => {
+        const element = Object.assign(document.createElement(tag), props);
+        element.append(...children.flat().filter((child) => child || child === 0));
+        return element;
+      };
+      const svg = (tag, attributes, ...children) => {
+        const element = document.createElementNS(SVG, tag);
+        for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+        element.append(...children);
+        return element;
+      };
+      /** Shows what is between backquotes as code. */
+      const rich = (text) =>
+        text.split("`").map((part, i) => (i % 2 ? h("code", { textContent: part }) : part));
+      const flatten = (list) => list.flatMap((box) => [box, ...flatten(box.children ?? [])]);
+      const place = ({ style }, { x, y, width, height }) =>
+        Object.assign(style, {
+          left: `${x}px`,
+          top: `${y}px`,
+          width: `${width}px`,
+          height: `${height}px`
+        });
+      const getPath = (id) => {
+        const path = [];
+        for (let it = diagrams.get(id); it; it = diagrams.get(it.parent)) path.unshift(it);
+        return path;
+      };
+      const isReduced = matchMedia("(prefers-reduced-motion: reduce)");
+
+      // The view.
+
+      const setView = (next, { isAnimated = false, opacity = 1 } = {}) => {
+        view = next;
+        stage.classList.toggle("is-animated", isAnimated);
+        stage.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+        stage.style.opacity = opacity;
+        const size = 24 * view.scale * (view.scale < 0.5 ? 2 : 1);
+        canvas.style.backgroundSize = `${size}px ${size}px`;
+        canvas.style.backgroundPosition = `${view.x}px ${view.y}px`;
+      };
+
+      /** Shows a rectangle of the diagram as large as possible. */
+      const viewOf = ({ x, y, width, height }, maxScale = 1.15) => {
+        const [w, h] = [canvas.clientWidth - 48, canvas.clientHeight - 96];
+        const scale = Math.min(w / width, h / height, maxScale);
+        return {
+          scale,
+          x: 24 + (w - width * scale) / 2 - x * scale,
+          y: 24 + (h - height * scale) / 2 - y * scale
+        };
+      };
+
+      const getBounds = () => {
+        const points = [...boxes.values()].flatMap(({ x, y, width, height }) => [
+          [x, y],
+          [x + width, y + height]
+        ]);
+        points.push(...diagram.edges.flatMap(({ points = [] }) => points));
+        const [xs, ys] = [0, 1].map((axis) => points.map((point) => point[axis]));
+        const [x, y] = [Math.min(...xs), Math.min(...ys)];
+        return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+      };
+      const fit = (isAnimated) => setView(viewOf(getBounds()), { isAnimated });
+
+      /** Zooms around a point of the canvas, its centre by default. */
+      const zoom = (
+        factor,
+        x = canvas.clientWidth / 2,
+        y = canvas.clientHeight / 2,
+        isAnimated
+      ) => {
+        const scale = Math.min(Math.max(view.scale * factor, 0.1), 3);
+        const ratio = scale / view.scale;
+        const next = { scale, x: x - (x - view.x) * ratio, y: y - (y - view.y) * ratio };
+        setView(next, { isAnimated });
+      };
+      const pan = (dx, dy) => setView({ ...view, x: view.x + dx, y: view.y + dy });
+
+      /** Moves the view if the box that gets the focus is not in it. */
+      const reveal = (box) => {
+        const [x, y] = [view.x + box.x * view.scale, view.y + box.y * view.scale];
+        const [w, h] = [box.width * view.scale, box.height * view.scale];
+        const isIn =
+          x >= 0 && y >= 0 && x + w <= canvas.clientWidth && y + h <= canvas.clientHeight;
+        if (isIn) return;
+        const [left, top] = [(canvas.clientWidth - w) / 2, (canvas.clientHeight - h) / 2];
+        setView({ ...view, x: view.x + left - x, y: view.y + top - y }, { isAnimated: true });
+      };
+
+      // The diagram.
+
+      /** A line with round corners. */
+      const toPath = (points) =>
+        points
+          .map(([x, y], i) => {
+            if (i === 0) return `M${x} ${y}`;
+            const next = points[i + 1];
+            if (!next) return `L${x} ${y}`;
+            const towards = ([px, py]) => {
+              const length = Math.hypot(px - x, py - y) || 1;
+              const radius = Math.min(10, length / 2);
+              return `${x + ((px - x) / length) * radius} ${y + ((py - y) / length) * radius}`;
+            };
+            return `L${towards(points[i - 1])}Q${x} ${y} ${towards(next)}`;
+          })
+          .join("");
+
+      const getType = ({ type, technology }) => (technology ? `${type}: ${technology}` : type);
+      const canOpen = ({ opens }) => opens !== undefined && opens !== diagram.id;
+
+      const createScope = (box) => {
+        const button = h(
+          "button",
+          { onclick: () => select(box) },
+          box.name,
+          h("small", { textContent: box.type })
+        );
+        return h("section", { className: "scope", ariaLabel: box.name }, button);
+      };
+
+      const createBox = (box) => {
+        const { name, kind, description, declarations, isOutside } = box;
+        const element = h(
+          "article",
+          { className: "box" },
+          h(
+            "header",
+            {},
+            svg(
+              "svg",
+              {
+                viewBox: "0 0 24 24",
+                fill: "none",
+                stroke: "currentColor",
+                "stroke-width": 1.8,
+                "stroke-linejoin": "round",
+                "aria-hidden": true
+              },
+              svg("path", { d: ICONS[kind] ?? "" })
+            ),
+            h(
+              "div",
+              {},
+              h("div", { className: "type", textContent: getType(box) }),
+              h("button", {
+                className: "open",
+                textContent: name,
+                title: name,
+                onclick: () => (canOpen(box) ? open(box.opens) : select(box)),
+                onfocus: ({ target }) => target.matches(":focus-visible") && reveal(box)
+              })
+            )
+          ),
+          description && h("p", { textContent: description }),
+          declarations?.length > 0 &&
+            h(
+              "ul",
+              {},
+              declarations.map((text) => h("li", { textContent: text }))
+            ),
+          canOpen(box) &&
+            h("button", {
+              className: "details",
+              textContent: "i",
+              title: "Details",
+              ariaLabel: `Details of ${name}`,
+              onclick: () => select(box)
+            })
+        );
+        element.classList.toggle("is-outside", isOutside === true);
+        element.classList.toggle("is-module", kind === "module");
+        element.classList.toggle("can-open", canOpen(box));
+        element.onpointerenter = () => highlight(box);
+        element.onpointerleave = () => highlight(selected);
+        return element;
+      };
+
+      const createEdge = (edge) => {
+        const d = toPath(edge.points);
+        const line = svg(
+          "g",
+          {},
+          svg("path", { d, class: "line" }),
+          svg("path", { d, class: "hit" })
+        );
+        line.classList.toggle("is-type-only", edge.isTypeOnly);
+        const parts = [line];
+        if (edge.labelBox) {
+          const label = h("div", { className: "label", textContent: edge.label });
+          place(label, edge.labelBox);
+          parts.push(label);
+        }
+        for (const part of parts) {
+          part.onclick = () => select(edge);
+          part.onpointerenter = () => highlight(edge);
+          part.onpointerleave = () => highlight(selected);
+        }
+        return parts;
+      };
+
+      const createMarker = (id, color) =>
+        svg(
+          "marker",
+          {
+            id,
+            viewBox: "0 0 10 10",
+            refX: 9,
+            refY: 5,
+            markerWidth: 9,
+            markerHeight: 9,
+            markerUnits: "userSpaceOnUse",
+            orient: "auto"
+          },
+          svg("path", { d: "M0 0 10 5 0 10Z", style: `fill: var(${color})` })
+        );
+
+      const render = () => {
+        elements = new Map();
+        for (const box of boxes.values()) {
+          const element = box.children ? createScope(box) : createBox(box);
+          place(element, box);
+          elements.set(box, [element]);
+        }
+        for (const edge of diagram.edges) elements.set(edge, edge.points ? createEdge(edge) : []);
+
+        const all = [...boxes.values()];
+        const get = (list) => list.flatMap((it) => elements.get(it));
+        const lines = diagram.edges.filter(({ points }) => points);
+        const edges = lines.map((edge) => elements.get(edge));
+        stage.replaceChildren(
+          ...get(all.filter(({ children }) => children)),
+          svg(
+            "svg",
+            { id: "edges", width: 1, height: 1, "aria-hidden": true },
+            svg(
+              "defs",
+              {},
+              createMarker("arrow", "--edge"),
+              createMarker("arrow-active", "--accent")
+            ),
+            ...edges.map(([line]) => line)
+          ),
+          ...edges.flatMap(([, ...label]) => label),
+          ...get(all.filter(({ children }) => !children))
+        );
+
+        document.getElementById("legend-types").hidden = !lines.some((edge) => edge.isTypeOnly);
+
+        breadcrumb.replaceChildren(
+          ...getPath(diagram.id).map(({ id, level, name }) => {
+            const button = h(
+              "button",
+              { onclick: () => open(id) },
+              h("span", { textContent: `C${level}` }),
+              name
+            );
+            if (id === diagram.id) button.setAttribute("aria-current", "page");
+            return h("li", {}, button);
+          })
+        );
+        canvas.ariaLabel = `C${diagram.level} diagram: ${diagram.name}`;
+        document.title = `${diagram.name} – C${diagram.level} – Spotify Clone`;
+      };
+
+      /** Brings out a box with all it is related to, or an edge with its ends. */
+      const highlight = (target) => {
+        const active = new Set();
+        const isScope = target?.kind === "scope";
+        if (target && !isScope) {
+          const inner = new Set(flatten([target]).map(({ id }) => id));
+          for (const edge of diagram.edges) {
+            if (edge !== target && !inner.has(edge.from) && !inner.has(edge.to)) continue;
+            active.add(edge);
+            for (const id of [edge.from, edge.to]) {
+              for (const box of flatten([boxes.get(id)])) active.add(box);
+            }
+          }
+          for (const box of flatten([target])) active.add(box);
+        }
+        for (const [it, parts] of elements) {
+          for (const { classList } of parts) {
+            classList.toggle("is-selected", it === selected);
+            classList.toggle("is-active", active.has(it) && it.uses !== undefined);
+            classList.toggle("is-dimmed", active.size > 0 && !active.has(it) && !it.children);
+          }
+        }
+      };
+
+      const select = (target) => {
+        selected = target;
+        highlight(target);
+        describe();
+      };
+
+      // The panel.
+
+      const section = (title, content) =>
+        content ? [h("h3", { textContent: title }), content] : [];
+      const list = (items, className = "") =>
+        items?.length > 0 &&
+        h(
+          "ul",
+          { className },
+          items.map((item) => h("li", {}, item))
+        );
+
+      /** The relations of a box in a diagram, which may be the one above the current one. */
+      const describeRelations = (box, { edges, boxes: roots, id }) => {
+        const all = new Map(flatten(roots).map((it) => [it.id, it]));
+        const inner = new Set(flatten([box]).map((it) => it.id));
+        const toItem = (edge, other) => {
+          const content = [
+            all.get(other).name,
+            h("small", { textContent: edge.label || "Only its types" })
+          ];
+          const isHere = id === diagram.id;
+          return isHere
+            ? h("button", { onclick: () => select(edge) }, content)
+            : h("div", {}, content);
+        };
+        const uses = edges.filter(({ from, to }) => inner.has(from) && !inner.has(to));
+        const usedBy = edges.filter(({ from, to }) => inner.has(to) && !inner.has(from));
+        return [
+          ...section(
+            "Uses",
+            list(
+              uses.map((edge) => toItem(edge, edge.to)),
+              "relations"
+            )
+          ),
+          ...section(
+            "Used by",
+            list(
+              usedBy.map((edge) => toItem(edge, edge.from)),
+              "relations"
+            )
+          )
+        ];
+      };
+
+      const describeBox = (box, home = diagram) => {
+        const { name, description, path, notes, libraries, code } = box;
+        return [
+          h("p", { className: "type", textContent: getType(box) }),
+          h("h2", { textContent: name }),
+          description && h("p", { textContent: description }),
+          path && h("p", { className: "muted" }, h("code", { textContent: path })),
+          canOpen(box) &&
+            h("button", {
+              className: "primary",
+              textContent: `Open ${name}`,
+              onclick: () => open(box.opens)
+            }),
+          ...section("Good to know", list(notes, "notes")),
+          ...section(
+            "Code",
+            list(
+              code?.map(({ name, kind, isExported, doc }) => [
+                h("code", { textContent: name }),
+                h("span", {
+                  className: "kind",
+                  textContent: isExported ? kind : `${kind}, internal`
+                }),
+                doc && h("small", {}, rich(doc))
+              ])
+            )
+          ),
+          ...describeRelations(box, home),
+          ...section("Libraries", list(libraries, "tags"))
+        ];
+      };
+
+      const describeEdge = ({ from, to, label, isTypeOnly, uses }) => {
+        const [source, target] = [boxes.get(from), boxes.get(to)];
+        const link = (box) =>
+          h(
+            "button",
+            { onclick: () => select(box) },
+            box.name,
+            h("small", { textContent: box.type })
+          );
+        return [
+          h("p", {
+            className: "type",
+            textContent: isTypeOnly ? "Relation: only types" : "Relation"
+          }),
+          h("h2", { textContent: `${source.name} → ${target.name}` }),
+          label && h("p", { textContent: label }),
+          list([link(source), link(target)], "relations"),
+          ...section(
+            "In the code",
+            list(
+              uses.map(({ from, to, names }) => [
+                h("code", { textContent: from }),
+                h(
+                  "small",
+                  {},
+                  names.length > 0
+                    ? ["imports ", h("code", { textContent: names.join(", ") }), ` from ${to}`]
+                    : `uses ${boxes.get(to).name}`
+                )
+              ])
+            )
+          )
+        ];
+      };
+
+      const describe = () => {
+        // Without a selection: what the diagram shows from the inside, or the system itself.
+        const scope = boxes.get(diagram.scope);
+        const parent = diagrams.get(diagram.parent);
+        const outside = parent && flatten(parent.boxes).find(({ opens }) => opens === diagram.id);
+        let content;
+        if (selected?.uses) content = describeEdge(selected);
+        else if (selected && selected !== scope) content = describeBox(selected);
+        else if (outside) content = describeBox(outside, parent);
+        else {
+          content = [
+            h("p", { className: "type", textContent: "C1" }),
+            h("h2", { textContent: diagram.name }),
+            h("p", {
+              textContent: "Who uses the application, and which systems it depends on."
+            }),
+            ...section(
+              "How to read it",
+              list(
+                [
+                  "Click a green box to go one level deeper: the system (C1), its containers (C2), their components (C3), then the code (C4).",
+                  "Use the path at the top, Escape or the browser's back button to go up again.",
+                  "Click any other box or a line to see its details. The “i” of a green box shows them without opening it.",
+                  "Drag to move, scroll or pinch to zoom."
+                ],
+                "notes"
+              )
+            )
+          ];
+        }
+        panel.replaceChildren(...content.filter(Boolean));
+        panel.scrollTop = 0;
+      };
+
+      // The navigation: the URL says which diagram is open.
+
+      const open = (id) => {
+        location.hash = id;
+      };
+
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      let visit = 0;
+
+      const show = async () => {
+        const next =
+          diagrams.get(decodeURIComponent(location.hash.slice(1))) ??
+          diagrams.values().next().value;
+        const previous = diagram;
+        if (next === previous) return;
+        const current = ++visit;
+        const isAnimated = previous !== undefined && !isReduced.matches;
+
+        // Into the box that opens the next diagram.
+        const entry = previous && [...boxes.values()].find(({ opens }) => opens === next.id);
+        if (isAnimated && entry) {
+          setView(viewOf(entry, 4), { isAnimated, opacity: 0 });
+          await wait(260);
+          if (current !== visit) return;
+        }
+
+        diagram = next;
+        boxes = new Map(flatten(next.boxes).map((box) => [box.id, box]));
+        selected = undefined;
+        render();
+        describe();
+        if (previous) canvas.focus({ preventScroll: true });
+
+        const target = viewOf(getBounds());
+        if (!isAnimated) return setView(target);
+        // Out of the box the previous diagram was in, or a little closer.
+        const above = new Set(getPath(previous.id).map(({ id }) => id));
+        const exit = [...boxes.values()].find(({ opens }) => above.has(opens) && opens !== next.id);
+        const isUp = above.has(next.id) && exit;
+        const { x, y, width, height } = getBounds();
+        const larger = {
+          x: x - width / 8,
+          y: y - height / 8,
+          width: width * 1.25,
+          height: height * 1.25
+        };
+        setView(viewOf(isUp ? exit : larger, 4), { opacity: 0 });
+        await nextFrame();
+        await nextFrame();
+        if (current === visit) setView(target, { isAnimated: true });
+      };
+      addEventListener("hashchange", show);
+
+      // The pointer: drag to pan, with two fingers to zoom as well.
+
+      const pointers = new Map();
+      let hasMoved = false;
+      const getGesture = () => {
+        const [a, b = a] = [...pointers.values()];
+        return {
+          x: (a.x + b.x) / 2,
+          y: (a.y + b.y) / 2,
+          distance: Math.hypot(a.x - b.x, a.y - b.y)
+        };
+      };
+      const toPoint = ({ clientX, clientY }) => {
+        const { left, top } = canvas.getBoundingClientRect();
+        return { x: clientX - left, y: clientY - top };
+      };
+
+      canvas.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0 || event.target.closest("#controls")) return;
+        if (pointers.size === 0) hasMoved = false;
+        pointers.set(event.pointerId, { ...toPoint(event), start: toPoint(event) });
+      });
+      addEventListener("pointermove", (event) => {
+        const pointer = pointers.get(event.pointerId);
+        if (!pointer) return;
+        const point = toPoint(event);
+        const { start } = pointer;
+        hasMoved ||= pointers.size > 1 || Math.hypot(point.x - start.x, point.y - start.y) > 4;
+        if (!hasMoved) return;
+        canvas.classList.add("is-panning");
+        const before = getGesture();
+        Object.assign(pointer, point);
+        const after = getGesture();
+        pan(after.x - before.x, after.y - before.y);
+        if (before.distance > 0) zoom(after.distance / before.distance, after.x, after.y);
+      });
+      for (const type of ["pointerup", "pointercancel"]) {
+        addEventListener(type, ({ pointerId }) => {
+          pointers.delete(pointerId);
+          if (pointers.size === 0) canvas.classList.remove("is-panning");
+        });
+      }
+      // The click that ends a drag is not one.
+      canvas.addEventListener(
+        "click",
+        (event) => {
+          // A key press on a button has no pointer.
+          if (!hasMoved || event.detail === 0) return;
+          event.stopPropagation();
+          hasMoved = false;
+        },
+        { capture: true }
+      );
+      canvas.addEventListener("click", ({ target }) => {
+        if (target === canvas || target === stage || target.classList.contains("scope")) select();
+      });
+      canvas.addEventListener(
+        "wheel",
+        (event) => {
+          event.preventDefault();
+          const { x, y } = toPoint(event);
+          const unit = event.deltaMode === 1 ? 16 : 1;
+          // Pinching a trackpad gives small steps, with the control key.
+          const speed = event.ctrlKey ? 0.01 : 0.0015;
+          zoom(Math.exp(-event.deltaY * unit * speed), x, y);
+        },
+        { passive: false }
+      );
+      // The browser scrolls to what gets the focus: only the view moves here.
+      canvas.addEventListener("scroll", () => canvas.scrollTo(0, 0));
+
+      document.getElementById("zoom-in").onclick = () => zoom(1.3, undefined, undefined, true);
+      document.getElementById("zoom-out").onclick = () => zoom(1 / 1.3, undefined, undefined, true);
+      document.getElementById("fit").onclick = () => fit(true);
+
+      const ARROWS = {
+        ArrowLeft: [60, 0],
+        ArrowRight: [-60, 0],
+        ArrowUp: [0, 60],
+        ArrowDown: [0, -60]
+      };
+      addEventListener("keydown", (event) => {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.key === "Escape") {
+          if (selected) select();
+          else if (diagram.parent) open(diagram.parent);
+        }
+        if (ARROWS[event.key] && !event.target.closest("aside")) {
+          event.preventDefault();
+          pan(...ARROWS[event.key]);
+        }
+      });
+      new ResizeObserver(() => diagram && fit()).observe(canvas);
+
+      void show();
+    </script>
+  </body>
+</html>

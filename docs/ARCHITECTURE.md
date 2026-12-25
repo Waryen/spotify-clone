@@ -20,6 +20,23 @@ Dependencies only flow downward: pages use features and the design system, featu
 services. The design system knows nothing about the rest of the application, and features
 expose a public API that other layers must go through.
 
+## C4 diagram
+
+[c4-diagram.html](c4-diagram.html) describes the solution design as an interactive, read-only
+[C4 diagram](https://c4model.com). Open it in a browser: it is one self-contained file. It starts at
+the system context (C1), and a click on a box goes deeper: containers (C2), components (C3), then
+code (C4). In C4, a container is something that runs or keeps data, not a folder of
+`src/containers`: those are components.
+
+The diagram must always match the codebase:
+
+- It is generated from `src` by `npm run c4`. Never edit the HTML file by hand.
+- Run `npm run c4` after any change in `src`, and commit the diagram with the change.
+- What the code cannot say (names, descriptions, external systems, why a component uses another one)
+  is in `scripts/c4/model.ts`. Update it when a responsibility or a design decision changes. The
+  command fails, and says what to correct, when a module, a relation or an external system is missing
+  from it or no longer exists.
+
 ## Routing
 
 - The app is a client-side SPA routed with TanStack Router.

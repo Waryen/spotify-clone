@@ -14,8 +14,9 @@
     "e2e": "playwright test",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "format": "prettier --write '{src,e2e}/**/*.{ts,tsx}' '*.{js,ts}'",
-    "format:check": "prettier --check '{src,e2e}/**/*.{ts,tsx}' '*.{js,ts}'",
+    "format": "prettier --write '{src,e2e,scripts}/**/*.{ts,tsx}' '*.{js,ts}'",
+    "format:check": "prettier --check '{src,e2e,scripts}/**/*.{ts,tsx}' '*.{js,ts}'",
+    "c4": "node scripts/c4/generate.ts",
     "prepare": "husky"
   },
   "dependencies": {
@@ -46,6 +47,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "elkjs": "^0.12.2",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-import-resolver-typescript": "^4.4.6",

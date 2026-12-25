@@ -102,6 +102,7 @@ The page will reload if you make edits.
 | `npm run preview`      | Serve the production build                      |
 | `npm run format`       | Format the sources with Prettier                |
 | `npm run format:check` | Check the formatting without changing files     |
+| `npm run c4`           | Generate the C4 diagram, `docs/c4-diagram.html` |
 
 ### End-to-end tests
 
