@@ -34,10 +34,9 @@ export const Menu = ({ label, items }: MenuProps) => {
       <DropdownMenu.Trigger asChild>
         <Button
           variant="ghost"
-          size="icon"
+          size={current ? "icon" : "icon-sm"}
           aria-label={label}
           title={current && label}
-          className={cn(!current && "size-8 [&_svg]:size-4")}
         >
           <Icon aria-hidden="true" />
         </Button>

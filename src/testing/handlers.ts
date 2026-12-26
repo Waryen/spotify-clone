@@ -2,7 +2,7 @@ import { http, HttpResponse } from "msw";
 
 import type { Page, PlaylistResponse } from "@/services/spotify/responses";
 
-import { createError, createPlaylist, type Spotify, USER } from "./fixtures";
+import { createError, createPlaylist, type Spotify } from "./fixtures";
 
 const API = "https://api.spotify.com/v1";
 
@@ -38,7 +38,7 @@ export const createHandlers = (spotify: Spotify) => {
       if (!accessToken || request.headers.get("authorization") === `Bearer ${accessToken}`) return;
       return HttpResponse.json(createError(401, "The access token expired"), { status: 401 });
     }),
-    http.get(`${API}/me`, () => HttpResponse.json(USER)),
+    http.get(`${API}/me`, () => HttpResponse.json(spotify.user)),
     http.get(`${API}/me/playlists`, ({ request }) =>
       HttpResponse.json(getPage(request, spotify.playlists.map(withTrackCount)))
     ),

@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, GripVertical } from "lucide-react";
 import {
   type DragEvent,
   type FocusEvent,
@@ -106,14 +106,25 @@ const Row = memo(function Row<T extends TrackRow>(props: RowProps<T>) {
       aria-rowindex={index + 2}
       draggable={canMove || undefined}
       className={cn(
-        "transition-colors hover:bg-muted [&>*]:p-2",
+        "group transition-colors hover:bg-muted [&>*]:p-2",
         canMove && "cursor-grab active:cursor-grabbing",
         // On the cells: not every browser draws the shadow of a row.
         dropEdge === "before" && "[&>*]:shadow-[inset_0_2px_0_var(--color-primary)]",
         dropEdge === "after" && "[&>*]:shadow-[inset_0_-2px_0_var(--color-primary)]"
       )}
     >
-      <td className="text-center tabular-nums">{index + 1}</td>
+      <td className="text-center tabular-nums">
+        <div className="relative">
+          {/* Only transparent below the handle: screen readers still read it. */}
+          <span className={cn(canMove && "group-hover:opacity-0")}>{index + 1}</span>
+          {canMove && (
+            <GripVertical
+              aria-hidden="true"
+              className="absolute inset-0 m-auto size-4 opacity-0 group-hover:opacity-100"
+            />
+          )}
+        </div>
+      </td>
       <th scope="row" className="font-semibold text-foreground">
         <div className="flex items-center gap-3">
           <Cover imageUrl={track.imageUrl} size="sm" />

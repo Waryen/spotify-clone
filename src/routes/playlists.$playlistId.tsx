@@ -1,5 +1,5 @@
 import { createFileRoute, Link, stripSearchParams, useNavigate } from "@tanstack/react-router";
-import { Pencil } from "lucide-react";
+import { CircleMinus, Pencil } from "lucide-react";
 import { useMemo } from "react";
 import { z } from "zod";
 
@@ -72,12 +72,12 @@ const PlaylistTracks = ({ playlist, canEdit }: PlaylistTracksProps) => {
             label: "Remove",
             render: (track: Track) => (
               <Button
-                variant="secondary"
-                size="sm"
+                variant="ghost"
+                size="icon-sm"
                 aria-label={`Remove ${track.name}`}
                 onClick={() => remove(track)}
               >
-                Remove
+                <CircleMinus aria-hidden="true" />
               </Button>
             )
           }

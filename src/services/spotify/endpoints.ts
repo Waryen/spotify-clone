@@ -4,6 +4,7 @@ import type { ListPage } from "@/types/requests";
 import { request } from "./client";
 import { SpotifyError } from "./errors";
 import type {
+  CurrentUserResponse,
   Page,
   PlaylistItemResponse,
   PlaylistResponse,
@@ -23,6 +24,9 @@ const SEARCH_MAX_RESULTS = 1000;
 const htmlToText = (html: string) =>
   new DOMParser().parseFromString(html, "text/html").body.textContent;
 
+/** Not every user has a name to display. */
+const toUserName = ({ id, display_name }: UserResponse) => display_name || id;
+
 const toPlaylist = ({ owner, ...playlist }: PlaylistResponse): Playlist => ({
   id: playlist.id,
   name: playlist.name,
@@ -31,7 +35,7 @@ const toPlaylist = ({ owner, ...playlist }: PlaylistResponse): Playlist => ({
   imageUrl: playlist.images?.[0]?.url,
   url: playlist.external_urls.spotify,
   ownerId: owner.id,
-  ownerName: owner.display_name || owner.id,
+  ownerName: toUserName(owner),
   isCollaborative: playlist.collaborative,
   trackCount: playlist.items?.total
 });
@@ -48,8 +52,8 @@ const toTrack = ({ uri, name, artists, album, duration_ms }: TrackResponse): Tra
 const playlistUrl = (playlistId: string) => `/playlists/${encodeURIComponent(playlistId)}`;
 
 export const getCurrentUser = async (): Promise<User> => {
-  const { id } = await request<UserResponse>({ url: "/me" });
-  return { id };
+  const user = await request<CurrentUserResponse>({ url: "/me" });
+  return { id: user.id, name: toUserName(user), imageUrl: user.images?.[0]?.url };
 };
 
 // Each list is returned one page at a time: pass the `nextCursor` of a page to get the next one. The

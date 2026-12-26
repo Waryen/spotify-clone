@@ -1,4 +1,5 @@
 import type {
+  CurrentUserResponse,
   PlaylistItemResponse,
   PlaylistResponse,
   TrackResponse
@@ -61,6 +62,8 @@ const TRACKS = [
 export const createSpotify = () => ({
   /** The only access token it accepts. By default, it accepts them all. */
   accessToken: undefined as string | undefined,
+  /** The user who is logged in, with their picture. */
+  user: { ...USER, images } as CurrentUserResponse,
   /** The library of the user. The track counts follow from `items`, unless they are given. */
   playlists: [createPlaylist("p1", "Mix"), createPlaylist("p2", "Focus")],
   /** What each playlist holds. */

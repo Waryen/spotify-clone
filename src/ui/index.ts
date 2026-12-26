@@ -1,3 +1,4 @@
+export { Avatar } from "./atoms/Avatar";
 export { Button } from "./atoms/Button";
 export { Cover } from "./atoms/Cover";
 export { Highlight } from "./atoms/Highlight";

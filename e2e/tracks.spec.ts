@@ -17,9 +17,9 @@ test("a selected playlist shows its details and tracks @themes", async ({ page, 
   // Mix is mine, so each track can be removed from it.
   await expect(rows).toHaveText([
     "#TitleArtistAlbumDurationRemoveMore options",
-    "1First trackAda, GraceAlbum3:00Remove",
-    "2Second trackGraceAlbum3:00Remove",
-    "3Third trackAda, GraceAnother album3:00Remove"
+    "1First trackAda, GraceAlbum3:00",
+    "2Second trackGraceAlbum3:00",
+    "3Third trackAda, GraceAnother album3:00"
   ]);
   await expect(rows.nth(1).locator("img")).toBeVisible();
   // The third track has no cover.

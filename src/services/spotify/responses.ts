@@ -16,6 +16,11 @@ export interface UserResponse {
   display_name: string | null;
 }
 
+/** The user who is logged in. Spotify does not give the picture of the others. */
+export interface CurrentUserResponse extends UserResponse {
+  images: Image[] | null;
+}
+
 export interface PlaylistResponse {
   id: string;
   name: string;

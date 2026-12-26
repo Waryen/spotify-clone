@@ -7,12 +7,13 @@ import {
   useParams
 } from "@tanstack/react-router";
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
-import { House, Monitor, Moon, Plus, Sun } from "lucide-react";
+import { House, LibraryIcon, Monitor, Moon, Plus, Sun } from "lucide-react";
 import { z } from "zod";
 
+import { useUser } from "@/containers/auth";
 import { useCreatePlaylist } from "@/containers/playlists";
 import { useTheme } from "@/containers/theme";
-import { AppShell, Button, Menu, SearchField } from "@/ui";
+import { AppShell, Avatar, Button, Menu, SearchField } from "@/ui";
 
 import { Library } from "./-Library";
 import { PlaylistDetailsDialog } from "./-PlaylistDetailsDialog";
@@ -54,6 +55,7 @@ const RootLayout = () => {
   const { playlistId } = useParams({ strict: false });
   const navigate = useNavigate();
   const createPlaylist = useCreatePlaylist();
+  const user = useUser();
   // A URL that matches no page shows that it does not exist, search or not.
   const isPage = useChildMatches({ select: (matches) => matches.length > 0 });
 
@@ -84,6 +86,8 @@ const RootLayout = () => {
         }
         search={<SearchField label="Search for tracks" value={q} onSearch={search} />}
         settings={<ThemeSwitch />}
+        user={user && <Avatar name={user.name} imageUrl={user.imageUrl} />}
+        sidebarIcon={LibraryIcon}
         sidebarTitle="Your Library"
         sidebarAction={
           <PlaylistDetailsDialog
